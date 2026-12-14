@@ -81,6 +81,7 @@ const S = {
   transactions: [],
   categories: [],   // {id, name, type:'gider'|'gelir', parentId|null, order, archived}
   payments: [],     // {id, name, order, archived}
+  persons: [],      // {id, name, order, archived} — harcamanın KİMİN için yapıldığı
   meta: {},         // {lastPaymentId, lastBackupAt}
   tab: 'add',
   draft: null,      // Ekle ekranındaki form
@@ -90,6 +91,15 @@ const S = {
 
 const catById = (id) => S.categories.find(c => c.id === id);
 const payById = (id) => S.payments.find(p => p.id === id);
+const personById = (id) => S.persons.find(p => p.id === id);
+const activePersons = () => S.persons.filter(p => !p.archived).sort((a, b) => a.order - b.order);
+const personNames = (t) => (t.personIds || []).map(id => personById(id)?.name || '?').join(', ');
+// Kişi özetinde tutar, seçili kişiler arasında EŞİT bölünür. Kişi seçilmemişse "Ortak" sayılır.
+function personShares(t) {
+  const ids = t.personIds || [];
+  if (!ids.length) return [['Ortak (kişi seçilmemiş)', t.amount]];
+  return ids.map(id => [personById(id)?.name || '?', t.amount / ids.length]);
+}
 const childrenOf = (parentId, type, includeArchived = false) => S.categories
   .filter(c => c.parentId === parentId && c.type === type && (includeArchived || !c.archived))
   .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, 'tr'));
@@ -130,8 +140,10 @@ async function loadAll() {
   S.transactions = await DB.all('transactions');
   S.categories = await DB.all('categories');
   S.payments = await DB.all('payments');
+  S.persons = await DB.all('persons');
   const meta = await DB.all('meta');
   S.meta = meta[0] || {};
+  S.transactions.forEach(t => { t.personIds ||= []; t.bankNote ??= ''; t.note ??= ''; });
 }
 
 // ---------------------------------------------------------------------
@@ -164,9 +176,11 @@ function newDraft(keep = {}) {
     amount: '',
     paymentId: keep.paymentId || S.meta.lastPaymentId || activePayments()[0]?.id || null,
     categoryIds: [],
+    personIds: [],
     expanded: null,
     date: todayISO(),
     note: '',
+    bankNote: '',
   };
 }
 
@@ -195,6 +209,9 @@ function viewAdd() {
     }
   }
 
+  const persons = activePersons().map(p =>
+    `<button class="chip ${d.personIds.includes(p.id) ? 'on' : ''}" data-act="person" data-id="${p.id}">${esc(p.name)}</button>`).join('');
+
   const backupWarn = backupReminder();
   return `
   <section class="add">
@@ -213,10 +230,15 @@ function viewAdd() {
     ${selected ? `<div class="selected">${selected}</div>` : ''}
     ${rows}
 
-    <details ${d.note || d.date !== todayISO() ? 'open' : ''}>
-      <summary>Tarih ve not</summary>
+    <h3>Kişi <small>(kimin için — isteğe bağlı, birden fazla seçilebilir)</small></h3>
+    ${persons ? `<div class="chips">${persons}</div>`
+      : `<p class="muted">Henüz kişi yok. <a href="#" data-act="goPersons">Ayarlar'dan ekle</a></p>`}
+
+    <details open>
+      <summary>Tarih ve notlar</summary>
       <label>Tarih <input id="date" type="date" value="${d.date}"></label>
-      <label>Not <input id="note" type="text" value="${esc(d.note)}" placeholder="İsteğe bağlı"></label>
+      <label>Notum <input id="note" type="text" value="${esc(d.note)}" placeholder="İsteğe bağlı"></label>
+      <label>Ekstre açıklaması <input id="bankNote" type="text" value="${esc(d.bankNote)}" placeholder="Bankanın gösterdiği firma adı (isteğe bağlı)"></label>
     </details>
 
     <button class="primary" data-act="save">${d.id ? 'Güncelle' : 'Kaydet'}</button>
@@ -262,7 +284,9 @@ async function saveDraft() {
     amount,
     paymentId: d.paymentId,
     categoryIds: [...d.categoryIds],
+    personIds: [...d.personIds],
     note: (d.note || '').trim(),
+    bankNote: (d.bankNote || '').trim(),
     source: existing?.source || 'manuel',
     createdAt: existing?.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -282,6 +306,7 @@ function readDraftInputs() {
   if ($('#amount')) d.amount = $('#amount').value;
   if ($('#date')) d.date = $('#date').value;
   if ($('#note')) d.note = $('#note').value;
+  if ($('#bankNote')) d.bankNote = $('#bankNote').value;
 }
 
 function editTransaction(id) {
@@ -289,7 +314,8 @@ function editTransaction(id) {
   if (!t) return;
   S.draft = {
     id: t.id, type: t.type, amount: String(t.amount).replace('.', ','), paymentId: t.paymentId,
-    categoryIds: [...t.categoryIds], expanded: t.categoryIds[0] || null, date: t.date, note: t.note,
+    categoryIds: [...t.categoryIds], personIds: [...(t.personIds || [])], expanded: t.categoryIds[0] || null,
+    date: t.date, note: t.note || '', bankNote: t.bankNote || '',
   };
   go('add');
 }
@@ -325,7 +351,7 @@ function viewList() {
       <button class="tx" data-act="edit" data-id="${t.id}">
         <div class="txmain">
           <div class="txcat">${esc(txTitle(t))}</div>
-          <div class="txsub">${esc(payById(t.paymentId)?.name || '')}${t.note ? ' · ' + esc(t.note) : ''}</div>
+          <div class="txsub">${esc([payById(t.paymentId)?.name, personNames(t), t.note, t.bankNote].filter(Boolean).join(' · '))}</div>
         </div>
         <div class="txamt ${t.type}">${t.type === 'gider' ? '−' : '+'}${money(t.amount)}</div>
       </button>`).join('')}`).join('');
@@ -351,6 +377,12 @@ function groupSum(list, keyFn) {
   list.forEach(t => { const k = keyFn(t); m.set(k, (m.get(k) || 0) + t.amount); });
   return [...m.entries()].sort((a, b) => b[1] - a[1]);
 }
+// Bir kaydın tutarını birden fazla gruba paylaştırarak toplar (kişi özeti için)
+function splitSum(list, sharesFn) {
+  const m = new Map();
+  list.forEach(t => sharesFn(t).forEach(([k, v]) => m.set(k, (m.get(k) || 0) + v)));
+  return [...m.entries()].sort((a, b) => b[1] - a[1]);
+}
 function bars(rows, cls) {
   const max = Math.max(...rows.map(r => r[1]), 1);
   return rows.map(([label, v]) => `
@@ -364,6 +396,7 @@ function viewReport() {
   const tot = totals(list);
   const byCat = groupSum(gider, t => t.categoryIds[0] ? rootOf(t.categoryIds[0])?.name || '?' : 'Kategorisiz');
   const byPay = groupSum(gider, t => payById(t.paymentId)?.name || '?');
+  const byPerson = splitSum(gider, personShares);
 
   // Son 6 ay gelir/gider
   const months = Array.from({ length: 6 }, (_, i) => shiftMonth(S.month, i - 5));
@@ -387,6 +420,8 @@ function viewReport() {
     </div>
     <h3>Kategoriye göre gider</h3>
     ${byCat.length ? bars(byCat, 'gider') : '<p class="empty">Gider yok.</p>'}
+    <h3>Kişiye göre gider <small>(ortak kayıtlar kişiler arasında bölünür)</small></h3>
+    ${byPerson.length ? bars(byPerson, 'person') : '<p class="empty">Gider yok.</p>'}
     <h3>Ödeme türüne göre gider</h3>
     ${byPay.length ? bars(byPay, 'pay') : '<p class="empty">Gider yok.</p>'}
     <h3>Son 6 ay <small><i class="dot gelir"></i>gelir <i class="dot gider"></i>gider</small></h3>
@@ -416,6 +451,12 @@ function viewSettings() {
       <span class="treebtns"><button data-act="payEdit" data-id="${p.id}">✎</button></span>
     </div>`).join('');
 
+  const persons = S.persons.sort((a, b) => a.order - b.order).map(p => `
+    <div class="treeitem ${p.archived ? 'archived' : ''}">
+      <span>${esc(p.name)}${p.archived ? ' <small>(gizli)</small>' : ''}</span>
+      <span class="treebtns"><button data-act="personEdit" data-id="${p.id}">✎</button></span>
+    </div>`).join('');
+
   const last = S.meta.lastBackupAt ? new Date(S.meta.lastBackupAt).toLocaleString('tr-TR') : 'hiç alınmadı';
   return `<section>
     <h2>Kategoriler</h2>
@@ -429,6 +470,11 @@ function viewSettings() {
     <h2>Ödeme türleri</h2>
     <div class="tree">${pays}</div>
     <button class="ghost wide" data-act="payAdd">＋ Ödeme türü ekle</button>
+
+    <h2 id="persons">Kişiler</h2>
+    <p class="muted">Harcamanın kimin için yapıldığı. Kategoriden bağımsızdır: "Kişisel bakım" + "Filiz" gibi.</p>
+    ${persons ? `<div class="tree">${persons}</div>` : ''}
+    <button class="ghost wide" data-act="personAdd">＋ Kişi ekle</button>
 
     <h2>Veri</h2>
     <p class="muted">${S.transactions.length} kayıt · Son yedek: ${last}<br>
@@ -485,6 +531,28 @@ async function catSave(id) {
   }
   if (parentId) cat.type = catById(parentId).type;
   await DB.put('categories', cat);
+  closeModal(); render();
+}
+
+function personEditForm(p) {
+  const used = p && S.transactions.some(t => (t.personIds || []).includes(p.id));
+  openModal(`
+    <h3>${p ? 'Kişiyi düzenle' : 'Yeni kişi'}</h3>
+    <label>Ad <input id="mName" value="${esc(p?.name || '')}"></label>
+    <button class="primary" data-act="personSave" data-id="${p?.id || ''}">Kaydet</button>
+    ${p ? `<button class="ghost wide" data-act="personArchive" data-id="${p.id}">${p.archived ? 'Tekrar göster' : 'Gizle (eski kayıtlar korunur)'}</button>
+      ${!used ? `<button class="danger wide" data-act="personDelete" data-id="${p.id}">Sil</button>` : ''}` : ''}
+    <button class="ghost wide" data-act="close">Kapat</button>`);
+  setTimeout(() => $('#mName')?.focus(), 50);
+}
+
+async function personSave(id) {
+  const name = $('#mName').value.trim();
+  if (!name) return toast('Ad gir');
+  let p = id ? personById(id) : null;
+  if (p) p.name = name;
+  else { p = { id: uid(), name, order: S.persons.length, archived: false }; S.persons.push(p); }
+  await DB.put('persons', p);
   closeModal(); render();
 }
 
@@ -559,17 +627,17 @@ function buildWorkbook(list) {
   const maxExtra = Math.max(0, ...sorted.map(t => t.categoryIds.length - 1));
   const head = ['Tarih', 'Ay', 'Tür', 'Tutar', 'İşaretli Tutar', 'Ödeme Türü', 'Ana Kategori', 'Kategori (tam yol)'];
   for (let i = 0; i < maxExtra; i++) head.push(`Ek Kategori ${i + 1}`);
-  head.push('Not', 'Kaynak');
+  head.push('Kişiler', 'Notum', 'Ekstre Açıklaması', 'Kaynak');
   const rows = [head, ...sorted.map(t => {
     const [first, ...rest] = t.categoryIds;
     const r = [new Date(t.date + 'T12:00:00'), t.date.slice(0, 7), t.type === 'gider' ? 'Gider' : 'Gelir',
       t.amount, t.type === 'gider' ? -t.amount : t.amount, payById(t.paymentId)?.name || '',
       first ? rootOf(first)?.name || '' : '', first ? catPath(first) : ''];
     for (let i = 0; i < maxExtra; i++) r.push(rest[i] ? catPath(rest[i]) : '');
-    r.push(t.note || '', t.source || '');
+    r.push(personNames(t), t.note || '', t.bankNote || '', t.source || '');
     return r;
   })];
-  XLSX.utils.book_append_sheet(wb, sheetFrom(rows, [11, 9, 7, 12, 13, 22, 16, 30, ...Array(maxExtra).fill(24), 30, 9], [3, 4], [0]), 'İşlemler');
+  XLSX.utils.book_append_sheet(wb, sheetFrom(rows, [11, 9, 7, 12, 13, 22, 16, 30, ...Array(maxExtra).fill(24), 18, 30, 30, 9], [3, 4], [0]), 'İşlemler');
 
   // 2) Aylık özet
   const months = [...new Set(sorted.map(t => t.date.slice(0, 7)))].sort();
@@ -578,18 +646,22 @@ function buildWorkbook(list) {
   XLSX.utils.book_append_sheet(wb, sheetFrom(mrows, [16, 14, 14, 14], [1, 2, 3]), 'Aylık Özet');
 
   // 3) Kategori × Ay gider tablosu (grafik çizmek için hazır)
-  const pivot = (keyFn, title) => {
+  // sharesFn: bir kaydı [[grup, tutar], ...] olarak döndürür (çoğu özet için tek grup, kişilerde bölünmüş)
+  const pivot = (keyFn, title, sharesFn = (t) => [[keyFn(t), t.amount]]) => {
     const gider = sorted.filter(t => t.type === 'gider');
-    const keys = groupSum(gider, keyFn).map(x => x[0]);
+    const keys = splitSum(gider, sharesFn).map(x => x[0]);
+    const sumFor = (m, k) => gider.filter(t => t.date.startsWith(m))
+      .reduce((s, t) => s + sharesFn(t).filter(([kk]) => kk === k).reduce((a, [, v]) => a + v, 0), 0);
     const prow = [[title, ...months.map(monthLabel), 'Toplam'],
       ...keys.map(k => {
-        const vals = months.map(m => gider.filter(t => t.date.startsWith(m) && keyFn(t) === k).reduce((s, t) => s + t.amount, 0));
+        const vals = months.map(m => Math.round(sumFor(m, k) * 100) / 100);
         return [k, ...vals, vals.reduce((a, b) => a + b, 0)];
       })];
     return sheetFrom(prow, [30, ...months.map(() => 14), 14], Array.from({ length: months.length + 1 }, (_, i) => i + 1));
   };
   XLSX.utils.book_append_sheet(wb, pivot(t => t.categoryIds[0] ? rootOf(t.categoryIds[0])?.name || '?' : 'Kategorisiz', 'Ana Kategori'), 'Kategori Özeti');
   XLSX.utils.book_append_sheet(wb, pivot(t => t.categoryIds[0] ? catPath(t.categoryIds[0]) : 'Kategorisiz', 'Kategori'), 'Alt Kategori Özeti');
+  XLSX.utils.book_append_sheet(wb, pivot(null, 'Kişi', personShares), 'Kişi Özeti');
   XLSX.utils.book_append_sheet(wb, pivot(t => payById(t.paymentId)?.name || '?', 'Ödeme Türü'), 'Ödeme Türü Özeti');
   return wb;
 }
@@ -606,7 +678,7 @@ async function exportExcel(list, name) {
 async function backup() {
   const data = {
     app: 'cuzdan', version: 1, exportedAt: new Date().toISOString(),
-    transactions: S.transactions, categories: S.categories, payments: S.payments, meta: S.meta,
+    transactions: S.transactions, categories: S.categories, payments: S.payments, persons: S.persons, meta: S.meta,
   };
   const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
   const ok = await shareFile(blob, `cuzdan-yedek-${todayISO()}.json`);
@@ -621,6 +693,7 @@ async function restore(file) {
     await DB.replaceAll('transactions', data.transactions);
     await DB.replaceAll('categories', data.categories || []);
     await DB.replaceAll('payments', data.payments || []);
+    await DB.replaceAll('persons', data.persons || []);
     await DB.replaceAll('meta', [{ id: 'meta', ...(data.meta || {}) }]);
     await loadAll();
     S.draft = null;
@@ -637,6 +710,13 @@ async function restore(file) {
 const actions = {
   type: (el) => { readDraftInputs(); S.draft.type = el.dataset.v; S.draft.categoryIds = []; S.draft.expanded = null; render(); },
   pay: (el) => { readDraftInputs(); S.draft.paymentId = el.dataset.id; render(); },
+  person: (el) => {
+    readDraftInputs();
+    const ids = S.draft.personIds, id = el.dataset.id;
+    S.draft.personIds = ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id];
+    render();
+  },
+  goPersons: () => { readDraftInputs(); go('settings'); setTimeout(() => $('#persons')?.scrollIntoView(), 50); },
   cat: (el) => { readDraftInputs(); toggleCategory(el.dataset.id); render(); },
   unsel: (el) => { readDraftInputs(); S.draft.categoryIds = S.draft.categoryIds.filter(x => x !== el.dataset.id); render(); },
   save: () => saveDraft(),
@@ -656,6 +736,11 @@ const actions = {
   paySave: (el) => paySave(el.dataset.id),
   payArchive: async (el) => { const p = payById(el.dataset.id); p.archived = !p.archived; await DB.put('payments', p); closeModal(); render(); },
   payDelete: async (el) => { await DB.del('payments', el.dataset.id); S.payments = S.payments.filter(p => p.id !== el.dataset.id); closeModal(); render(); },
+  personAdd: () => personEditForm(null),
+  personEdit: (el) => personEditForm(personById(el.dataset.id)),
+  personSave: (el) => personSave(el.dataset.id),
+  personArchive: async (el) => { const p = personById(el.dataset.id); p.archived = !p.archived; await DB.put('persons', p); closeModal(); render(); },
+  personDelete: async (el) => { await DB.del('persons', el.dataset.id); S.persons = S.persons.filter(p => p.id !== el.dataset.id); closeModal(); render(); },
   close: () => closeModal(),
   exportMonth: () => exportExcel(txOfMonth(S.month), S.month),
   exportAll: () => exportExcel(S.transactions, `tum-${todayISO()}`),
@@ -667,13 +752,14 @@ document.addEventListener('click', (e) => {
   if (tab) { readDraftInputs(); return go(tab.dataset.tab); }
   if (e.target.id === 'modal') return closeModal();
   const el = e.target.closest('[data-act]');
+  if (el && el.tagName === 'A') e.preventDefault();
   if (el && actions[el.dataset.act]) actions[el.dataset.act](el);
 });
 document.addEventListener('change', (e) => {
   if (e.target.id === 'restoreFile' && e.target.files[0]) restore(e.target.files[0]);
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && S.tab === 'add' && (e.target.id === 'amount' || e.target.id === 'note')) { e.preventDefault(); saveDraft(); }
+  if (e.key === 'Enter' && S.tab === 'add' && ['amount', 'note', 'bankNote'].includes(e.target.id)) { e.preventDefault(); saveDraft(); }
 });
 
 // ---------------------------------------------------------------------

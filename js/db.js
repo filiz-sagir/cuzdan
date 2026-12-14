@@ -5,8 +5,8 @@
 'use strict';
 
 const DB_NAME = 'cuzdan';
-const DB_VERSION = 1;
-const STORES = ['transactions', 'categories', 'payments', 'meta'];
+const DB_VERSION = 2; // 2: 'persons' (kişiler) eklendi
+const STORES = ['transactions', 'categories', 'payments', 'persons', 'meta'];
 let _db = null;
 
 function openDB() {
