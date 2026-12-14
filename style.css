@@ -122,3 +122,18 @@ label input, label select { display: block; width: 100%; margin-top: 4px; paddin
 .toast.show { opacity: .92; transform: translate(-50%, 0); }
 .barfill.person { background: #db2777; }
 @media (prefers-color-scheme: dark) { .barfill.person { background: #f472b6; } }
+
+/* ----- Ekstre yükleme ----- */
+.badge { display: inline-block; font-size: 11px; background: var(--gelir); color: #fff; border-radius: 4px; padding: 0 4px; margin-right: 6px; vertical-align: 2px; }
+.impgroup { background: var(--card); border-radius: var(--radius); overflow: hidden; }
+.improw { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-bottom: 1px solid var(--line); margin: 0; color: var(--text); font-size: 15px; }
+.improw:last-child { border-bottom: 0; }
+.improw input[type=checkbox] { width: 20px; height: 20px; margin-top: 2px; flex: none; accent-color: var(--accent); }
+.impmain { flex: 1; min-width: 0; }
+.impdesc { font-weight: 600; word-break: break-word; }
+.impmine { font-size: 13px; color: var(--accent); margin-top: 2px; }
+.impwarn { font-size: 13px; color: var(--gider); margin-top: 2px; }
+.improw select { width: 100%; margin-top: 6px; padding: 6px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font-size: 14px; }
+.impamt { font-weight: 700; white-space: nowrap; }
+.impamt.neg { color: var(--gelir); }
+.sticky { position: sticky; bottom: calc(env(safe-area-inset-bottom) + 64px); }

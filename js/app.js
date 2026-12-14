@@ -118,6 +118,31 @@ function descendantIds(id) {
   walk(id);
   return out;
 }
+// Kaydın ekstreyle ilişkisi (Excel'de "Durum" sütunu)
+const statusOf = (t) => t.stmt ? (t.source === 'ekstre' ? 'Ekstreden eklendi' : 'Ekstre ile doğrulandı') : 'Elle girildi';
+
+// Firma adını karşılaştırılabilir hale getirir: "TRENDYOL.COM  ISTANBUL TR" → "TRENDYOL COM"
+function merchantKey(desc) {
+  return String(desc || '').toLocaleUpperCase('tr-TR')
+    .replace(/\(.*?\)/g, ' ')
+    .replace(/\b(İSTANBUL|ISTANBUL|ANKARA|İZMİR|IZMIR|TR)\b/g, ' ')
+    .replace(/[^A-ZÇĞİÖŞÜ ]/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+}
+// Öğrenilen kurallar: firma → kategori/kişi. Ekstre açıklaması olan bir kayıt kaydedildikçe güncellenir.
+function learnRule(t) {
+  const key = merchantKey(t.bankNote);
+  if (!key || !t.categoryIds.length) return;
+  (S.meta.rules ||= {})[key] = { categoryIds: [...t.categoryIds], personIds: [...(t.personIds || [])] };
+}
+function findRule(desc) {
+  const key = merchantKey(desc), rules = S.meta.rules || {};
+  if (rules[key]) return rules[key];
+  // Tam eşleşme yoksa: biri diğeriyle başlıyorsa (en uzun olan)
+  const hit = Object.keys(rules).filter(k => k.length >= 5 && (key.startsWith(k) || k.startsWith(key)))
+    .sort((a, b) => b.length - a.length)[0];
+  return hit ? rules[hit] : null;
+}
 const activePayments = () => S.payments.filter(p => !p.archived).sort((a, b) => a.order - b.order);
 
 async function saveMeta() { await DB.put('meta', { id: 'meta', ...S.meta }); }
@@ -149,10 +174,11 @@ async function loadAll() {
 // ---------------------------------------------------------------------
 // GENEL ÇİZİM
 // ---------------------------------------------------------------------
+// Ekranlar. import.js buraya 'import' ekranını ekler.
+const VIEWS = { add: viewAdd, list: viewList, report: viewReport, settings: viewSettings };
 function render() {
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === S.tab));
-  const views = { add: viewAdd, list: viewList, report: viewReport, settings: viewSettings };
-  $('#view').innerHTML = views[S.tab]();
+  $('#view').innerHTML = VIEWS[S.tab]();
   if (S.tab === 'report' || S.tab === 'settings') loadXLSX(); // paylaşım hızlı olsun diye önceden yükle
 }
 
@@ -248,6 +274,11 @@ function viewAdd() {
   </section>`;
 }
 
+function stmtButton() {
+  return `<label class="ghost wide filebtn">📄 Kredi kartı ekstresi yükle (PDF)
+    <input type="file" id="stmtFile" accept=".pdf,application/pdf" hidden></label>`;
+}
+
 function backupReminder() {
   if (!S.transactions.length) return '';
   const last = S.meta.lastBackupAt ? new Date(S.meta.lastBackupAt) : null;
@@ -275,7 +306,7 @@ async function saveDraft() {
   const d = S.draft;
   readDraftInputs();
   const amount = parseAmount(d.amount);
-  if (!(amount > 0)) { toast('Tutar gir'); $('#amount')?.focus(); return; }
+  if (!amount) { toast('Tutar gir'); $('#amount')?.focus(); return; } // eksi tutar = iade
   const existing = d.id ? S.transactions.find(t => t.id === d.id) : null;
   const t = {
     id: d.id || uid(),
@@ -288,12 +319,14 @@ async function saveDraft() {
     note: (d.note || '').trim(),
     bankNote: (d.bankNote || '').trim(),
     source: existing?.source || 'manuel',
+    stmt: existing?.stmt,
     createdAt: existing?.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
   await DB.put('transactions', t);
   if (existing) Object.assign(existing, t); else S.transactions.push(t);
   S.meta.lastPaymentId = d.paymentId;
+  learnRule(t);
   await saveMeta();
   toast(existing ? 'Güncellendi' : `Kaydedildi: ${money(amount)}`);
   S.draft = newDraft({ type: d.type, paymentId: d.paymentId });
@@ -338,6 +371,7 @@ function totals(list) {
   const gider = list.filter(t => t.type === 'gider').reduce((s, t) => s + t.amount, 0);
   return { gelir, gider, net: gelir - gider };
 }
+const signed = (t) => t.type === 'gider' ? -t.amount : t.amount;
 const txTitle = (t) => t.categoryIds.length ? t.categoryIds.map(catPath).join(', ') : 'Kategorisiz';
 
 function viewList() {
@@ -350,10 +384,10 @@ function viewList() {
     ${byDay[day].map(t => `
       <button class="tx" data-act="edit" data-id="${t.id}">
         <div class="txmain">
-          <div class="txcat">${esc(txTitle(t))}</div>
+          <div class="txcat">${t.stmt ? '<span class="badge" title="' + statusOf(t) + '">✓</span>' : ''}${esc(txTitle(t))}</div>
           <div class="txsub">${esc([payById(t.paymentId)?.name, personNames(t), t.note, t.bankNote].filter(Boolean).join(' · '))}</div>
         </div>
-        <div class="txamt ${t.type}">${t.type === 'gider' ? '−' : '+'}${money(t.amount)}</div>
+        <div class="txamt ${t.type}">${signed(t) < 0 ? '−' : '+'}${money(Math.abs(t.amount))}</div>
       </button>`).join('')}`).join('');
 
   return `<section>
@@ -363,6 +397,7 @@ function viewList() {
       <div><small>Gider</small><b class="gider">${money(tot.gider)}</b></div>
       <div><small>Net</small><b>${money(tot.net)}</b></div>
     </div>
+    ${stmtButton()}
     ${days || '<p class="empty">Bu ay kayıt yok.</p>'}
   </section>`;
 }
@@ -475,6 +510,10 @@ function viewSettings() {
     <p class="muted">Harcamanın kimin için yapıldığı. Kategoriden bağımsızdır: "Kişisel bakım" + "Filiz" gibi.</p>
     ${persons ? `<div class="tree">${persons}</div>` : ''}
     <button class="ghost wide" data-act="personAdd">＋ Kişi ekle</button>
+
+    <h2>Ekstre</h2>
+    <p class="muted">Ekstre telefonda okunur, hiçbir yere gönderilmez. Şu an tanınan: Enpara.</p>
+    ${stmtButton()}
 
     <h2>Veri</h2>
     <p class="muted">${S.transactions.length} kayıt · Son yedek: ${last}<br>
@@ -627,17 +666,17 @@ function buildWorkbook(list) {
   const maxExtra = Math.max(0, ...sorted.map(t => t.categoryIds.length - 1));
   const head = ['Tarih', 'Ay', 'Tür', 'Tutar', 'İşaretli Tutar', 'Ödeme Türü', 'Ana Kategori', 'Kategori (tam yol)'];
   for (let i = 0; i < maxExtra; i++) head.push(`Ek Kategori ${i + 1}`);
-  head.push('Kişiler', 'Notum', 'Ekstre Açıklaması', 'Kaynak');
+  head.push('Kişiler', 'Notum', 'Ekstre Açıklaması', 'Durum');
   const rows = [head, ...sorted.map(t => {
     const [first, ...rest] = t.categoryIds;
     const r = [new Date(t.date + 'T12:00:00'), t.date.slice(0, 7), t.type === 'gider' ? 'Gider' : 'Gelir',
       t.amount, t.type === 'gider' ? -t.amount : t.amount, payById(t.paymentId)?.name || '',
       first ? rootOf(first)?.name || '' : '', first ? catPath(first) : ''];
     for (let i = 0; i < maxExtra; i++) r.push(rest[i] ? catPath(rest[i]) : '');
-    r.push(personNames(t), t.note || '', t.bankNote || '', t.source || '');
+    r.push(personNames(t), t.note || '', t.bankNote || '', statusOf(t));
     return r;
   })];
-  XLSX.utils.book_append_sheet(wb, sheetFrom(rows, [11, 9, 7, 12, 13, 22, 16, 30, ...Array(maxExtra).fill(24), 18, 30, 30, 9], [3, 4], [0]), 'İşlemler');
+  XLSX.utils.book_append_sheet(wb, sheetFrom(rows, [11, 9, 7, 12, 13, 22, 16, 30, ...Array(maxExtra).fill(24), 18, 30, 30, 20], [3, 4], [0]), 'İşlemler');
 
   // 2) Aylık özet
   const months = [...new Set(sorted.map(t => t.date.slice(0, 7)))].sort();
@@ -765,11 +804,11 @@ document.addEventListener('keydown', (e) => {
 // ---------------------------------------------------------------------
 // BAŞLANGIÇ
 // ---------------------------------------------------------------------
-(async function init() {
+document.addEventListener('DOMContentLoaded', async function init() {
   await openDB();
   await loadAll();
   if (!S.categories.length && !S.payments.length) { await seedDefaults(); await loadAll(); }
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   render();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
-})();
+});

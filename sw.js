@@ -1,8 +1,9 @@
 // Çevrimdışı çalışma: uygulama dosyaları telefonda önbelleğe alınır.
 // Yeni sürüm yüklediğinde uygulama bir sonraki açılışta güncellenir.
-const CACHE = 'cuzdan-v2';
-const ASSETS = ['./', 'index.html', 'style.css', 'js/db.js', 'js/app.js',
-  'vendor/xlsx.full.min.js', 'manifest.json', 'icons/icon-180.png', 'icons/icon-512.png'];
+const CACHE = 'cuzdan-v3';
+const ASSETS = ['./', 'index.html', 'style.css', 'js/db.js', 'js/app.js', 'js/import.js',
+  'vendor/xlsx.full.min.js',
+  'vendor/pdfjs/pdf.min.js', 'vendor/pdfjs/pdf.worker.min.js', 'manifest.json', 'icons/icon-180.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));

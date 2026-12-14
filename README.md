@@ -9,9 +9,11 @@ iPhone'da ana ekrana eklenen bir web uygulaması (PWA). **Veriler yalnızca tele
 | `index.html` | Sayfa iskeleti, alt sekmeler |
 | `style.css` | Görünüm; renkler en üstteki `:root` içinde |
 | `js/app.js` | Uygulamanın tamamı (bölümler dosyanın başında listeli) |
+| `js/import.js` | Kredi kartı ekstresi okuma, eşleştirme ve onay ekranı |
 | `js/db.js` | Telefondaki veritabanı (IndexedDB) |
 | `sw.js` | Çevrimdışı çalışma |
 | `vendor/xlsx.full.min.js` | Excel dosyası üreten kütüphane (SheetJS) |
+| `vendor/pdfjs/` | PDF'i telefonda metne çeviren kütüphane (pdf.js) |
 
 Sık yapılacak değişiklikler:
 - Varsayılan kategoriler / ödeme türleri → `app.js` › `DEFAULT_CATEGORIES`, `DEFAULT_PAYMENTS`
@@ -29,6 +31,21 @@ Sık yapılacak değişiklikler:
   için ad değiştirmek / taşımak eski kayıtları bozmaz.
 - Birden fazla kategori seçilen kayıtta toplamlar **ilk seçilen** kategoriye yazılır
   (Excel'de "Ek Kategori" sütunlarında diğerleri görünür).
+
+## Ekstre yükleme
+Kayıtlar veya Ayarlar › "Kredi kartı ekstresi yükle". PDF telefonda okunur, hiçbir yere gönderilmez.
+- **Eşleşme:** aynı ödeme türü + aynı tutar + tarih farkı en fazla 3 gün (`MATCH_DAYS`).
+  Aynı tutarda birden fazla aday varsa onay ekranında seçtirilir.
+- **Onay ekranı:** Eşleşenler · Ekstrede var sende yok · Taksitler · Sende var ekstrede yok.
+  Hiçbir şey onaylanmadan değişmez.
+- **Durum:** Elle girildi / Ekstre ile doğrulandı / Ekstreden eklendi (kayıttaki `stmt` alanı).
+  Her ekstre satırının sabit bir anahtarı olduğu için aynı ekstre iki kez yüklense de kayıt çiftlenmez.
+- **İade:** eksi tutarlı gider olarak eklenir; o kategorinin harcamasını düşürür.
+- **Taksit:** ekstre tarihiyle, o ay ödenen taksit tutarı kadar eklenir. Alışverişin tamamını
+  kendin girdiysen taksit işaretsiz gelir (çift sayılmasın).
+- **Öğrenme:** ekstre açıklaması olan bir kayda kategori verdikçe "firma → kategori/kişi" kuralı
+  öğrenilir (`S.meta.rules`), sonraki ekstrelerde önerilir.
+- **Yeni banka:** `import.js` › `PARSERS` listesine okuyucu ekle (`detect` + `parse`).
 
 ## Excel çıktısı
 Sayfalar: İşlemler · Aylık Özet · Kategori Özeti · Alt Kategori Özeti · Kişi Özeti · Ödeme Türü Özeti.
