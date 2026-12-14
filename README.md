@@ -9,6 +9,7 @@ iPhone'da ana ekrana eklenen bir web uygulaması (PWA). **Veriler yalnızca tele
 | `index.html` | Sayfa iskeleti, alt sekmeler |
 | `style.css` | Görünüm; renkler en üstteki `:root` içinde |
 | `js/app.js` | Uygulamanın tamamı (bölümler dosyanın başında listeli) |
+| `js/photos.js` | Fiş fotoğrafı ekleme (telefonda saklanır) |
 | `js/import.js` | Kredi kartı ekstresi okuma, eşleştirme ve onay ekranı |
 | `js/db.js` | Telefondaki veritabanı (IndexedDB) |
 | `sw.js` | Çevrimdışı çalışma |
@@ -22,6 +23,13 @@ Sık yapılacak değişiklikler:
 - Rapor ekranı → `app.js` › `viewReport`
 
 ## Veri modeli
+- **Kayıt türleri:** Gider, Gelir, **Transfer**. Transfer bir hesaptan diğerine para aktarımıdır
+  (banka → nakit, banka → kredi kartı). Gelir/gider toplamlarına girmez, sadece bakiyeleri değiştirir.
+  **Kredi kartı borcu ödemesi = banka hesabından karta transfer.** (Karttaki harcamalar zaten gider
+  sayıldığı için ödemeyi de gider saymak aynı parayı iki kez saymak olurdu.)
+- **Hesap** (ödeme türü): tür (nakit / banka / kredi kartı) ve başlangıç bakiyesi.
+  Bakiye = başlangıç + gelirler − giderler ± transferler. Kartta eksi bakiye = borç.
+- **Fotoğraf:** kayıt `photoIds` tutar, resimler `photos` deposundadır. Yedeğe dahildir.
 - **Kayıt**: tarih, tür (gider/gelir), tutar, ödeme türü, kategoriler (birden fazla), kişiler (birden fazla),
   notum, ekstre açıklaması (bankanın gösterdiği firma adı), kaynak
 - **Kişi**: harcamanın kimin için yapıldığı; kategoriden bağımsız ("Kişisel bakım" + "Filiz").
@@ -41,6 +49,8 @@ Kayıtlar veya Ayarlar › "Kredi kartı ekstresi yükle". PDF telefonda okunur,
 - **Durum:** Elle girildi / Ekstre ile doğrulandı / Ekstreden eklendi (kayıttaki `stmt` alanı).
   Her ekstre satırının sabit bir anahtarı olduğu için aynı ekstre iki kez yüklense de kayıt çiftlenmez.
 - **İade:** eksi tutarlı gider olarak eklenir; o kategorinin harcamasını düşürür.
+- **Kart borcu ödemesi:** ekstredeki "Ödeme - …" satırları transfer olarak eklenir (ya da elle girdiğin
+  transferle eşleşir). Böylece ekstre sonrası uygulamadaki kart borcu, bankanın ekstre borcuyla aynı olur.
 - **Taksit:** ekstre tarihiyle, o ay ödenen taksit tutarı kadar eklenir. Alışverişin tamamını
   kendin girdiysen taksit işaretsiz gelir (çift sayılmasın).
 - **Öğrenme:** ekstre açıklaması olan bir kayda kategori verdikçe "firma → kategori/kişi" kuralı
@@ -48,7 +58,8 @@ Kayıtlar veya Ayarlar › "Kredi kartı ekstresi yükle". PDF telefonda okunur,
 - **Yeni banka:** `import.js` › `PARSERS` listesine okuyucu ekle (`detect` + `parse`).
 
 ## Excel çıktısı
-Sayfalar: İşlemler · Aylık Özet · Kategori Özeti · Alt Kategori Özeti · Kişi Özeti · Ödeme Türü Özeti.
+Sayfalar: İşlemler · Aylık Özet · Kategori Özeti · Alt Kategori Özeti · Kişi Özeti · Ödeme Türü Özeti · Hesaplar.
+Kayıtlar ekranındaki filtreli liste de ayrıca Excel'e gönderilebilir.
 iPhone'da paylaşım menüsü açılır: AirDrop, Mail, WhatsApp, "Dosyalar'a Kaydet"…
 
 ## Yedek

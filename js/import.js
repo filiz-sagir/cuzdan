@@ -131,6 +131,8 @@ function analyze(I) {
     : t.type === 'gider' && near(t.amount, r.amount);
 
   const matchable = rows.filter(r => !r.already && (r.kind === 'harcama' || r.kind === 'iade' || r.kind === 'taksit'));
+  // Kart borcu ödemeleri: bu karta yapılmış, eşleşmemiş transferlerle karşılaştırılır
+  const transfers = S.transactions.filter(t => t.type === 'transfer' && t.toId === paymentId && !t.stmt);
   for (const r of matchable) {
     r.cands = pool.filter(t => sameAmount(t, r) && dayDiff(t.date, r.date) <= MATCH_DAYS)
       .sort((a, b) => dayDiff(a.date, r.date) - dayDiff(b.date, r.date));
@@ -141,6 +143,11 @@ function analyze(I) {
     const c = r.cands.find(t => !used.has(t.id));
     if (c) { r.matchId = c.id; used.add(c.id); }
   });
+  rows.filter(r => !r.already && r.kind === 'odeme').forEach(r => {
+    r.cands = transfers.filter(t => near(t.amount, -r.amount) && dayDiff(t.date, r.date) <= MATCH_DAYS && !used.has(t.id))
+      .sort((a, b) => dayDiff(a.date, r.date) - dayDiff(b.date, r.date));
+    if (r.cands[0]) { r.matchId = r.cands[0].id; used.add(r.matchId); }
+  });
 
   for (const r of rows) {
     // Taksit: alışverişin tamamını kendin girdiysen taksiti ayrıca ekleme (çift sayılmasın)
@@ -150,15 +157,19 @@ function analyze(I) {
     const rule = findRule(r.desc);
     r.catId = rule?.categoryIds[0] || '';
     r.rule = rule;
-    r.selected = !r.already && r.kind !== 'odeme' && !r.fullMatch;
+    r.selected = !r.already && !r.fullMatch;
   }
 
   // Sende var, ekstrede yok: ekstre döneminde bu karta girilmiş, eşleşmemiş kayıtlar
   const dates = rows.filter(r => r.kind === 'harcama').map(r => r.date).sort();
   const from = dates[0], to = parsed.statementDate || dates[dates.length - 1];
-  I.orphans = from ? pool.filter(t => !used.has(t.id) && t.date >= from && t.date <= to && !rows.some(r => r.fullMatch?.id === t.id)) : [];
+  I.orphans = from ? pool.filter(t => t.type !== 'transfer' && !used.has(t.id) && t.date >= from && t.date <= to && !rows.some(r => r.fullMatch?.id === t.id)) : [];
   I.rows = rows;
 }
+
+// Kart ödemelerinin varsayılan kaynağı: ilk banka hesabı
+const defaultFrom = (cardId) => (activePayments().find(p => p.kind === 'banka' && p.id !== cardId)
+  || activePayments().find(p => p.id !== cardId))?.id;
 
 // ---------------------------------------------------------------------
 // Başlat: dosya seçilince
@@ -175,6 +186,7 @@ async function startImport(file) {
   if (!parsed.lines.length) { alert('Ekstrede işlem satırı bulunamadı.'); return; }
   const pay = activePayments().find(p => parser.payHint.test(p.name)) || activePayments()[0];
   S.imp = { parser, parsed, paymentId: pay?.id, fileName: file.name };
+  S.imp.fromId = defaultFrom(S.imp.paymentId);
   analyze(S.imp);
   go('import');
 }
@@ -208,10 +220,10 @@ function viewImport() {
   if (!I) { S.tab = 'list'; return viewList(); }
   const idx = (r) => I.rows.indexOf(r);
   const live = I.rows.filter(r => !r.already);
-  const matched = live.filter(r => r.matchId);
+  const matched = live.filter(r => r.matchId && r.kind !== 'odeme');
   const fresh = live.filter(r => !r.matchId && (r.kind === 'harcama' || r.kind === 'iade'));
   const taksit = live.filter(r => !r.matchId && r.kind === 'taksit');
-  const skipped = live.filter(r => r.kind === 'odeme');
+  const payments = live.filter(r => r.kind === 'odeme');
   const already = I.rows.filter(r => r.already);
 
   const mine = (t) => `<div class="impmine">↔ Senin kaydın: ${fmtDate(t.date)} · ${esc(txTitle(t))}${t.note ? ' · ' + esc(t.note) : ''}</div>`;
@@ -232,6 +244,16 @@ function viewImport() {
       <div class="impdesc">${esc(txTitle(t))}</div><div class="txsub">${fmtDate(t.date)}${t.note ? ' · ' + esc(t.note) : ''}</div>
     </div><span class="impamt">${money(t.amount)}</span></div>`).join('');
 
+  const payHtml = payments.map(r => {
+    const t = r.matchId && S.transactions.find(x => x.id === r.matchId);
+    return impRow(r, idx(r), t
+      ? `<div class="impmine">↔ Senin transferin: ${fmtDate(t.date)} · ${esc(txTitle(t))}</div>`
+      : `<div class="txsub">Transfer olarak eklenir: ${esc(payById(I.fromId)?.name || '?')} → ${esc(payById(I.paymentId)?.name || '?')}</div>`);
+  }).join('');
+  const fromSel = payments.some(r => !r.matchId) ? `<label>Kart borcu hangi hesaptan ödendi?
+    <select data-imp="from">${activePayments().filter(p => p.id !== I.paymentId).map(p =>
+      `<option value="${p.id}" ${p.id === I.fromId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>` : '';
+
   const pays = activePayments().map(p => `<option value="${p.id}" ${p.id === I.paymentId ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
   const section = (title, note, html) => html ? `<h3>${title}</h3>${note ? `<p class="muted">${note}</p>` : ''}<div class="impgroup">${html}</div>` : '';
 
@@ -246,7 +268,8 @@ function viewImport() {
     ${section(`➕ Ekstrede var, sende yok (${fresh.length})`, 'Yeni kayıt olarak eklenir. Kategori, daha önceki seçimlerinden tahmin edilir.', freshHtml)}
     ${section(`🔁 Taksitler (${taksit.length})`, 'Bu ay ödenen taksit, ekstre tarihiyle kaydedilir.', taksitHtml)}
     ${section(`⚠️ Sende var, ekstrede yok (${I.orphans.length})`, 'Bilgi amaçlı, hiçbir şey silinmez. Yanlış kart seçilmiş ya da sonraki ekstreye kalmış olabilir.', orphanHtml)}
-    ${skipped.length ? `<p class="muted">Kart borcu ödemeleri atlandı (${skipped.length}): ${skipped.map(r => money(Math.abs(r.amount))).join(', ')}</p>` : ''}
+    ${section(`💳 Kart borcu ödemeleri (${payments.length})`, 'Gider sayılmaz; banka hesabından karta transfer olarak kaydedilir ve kart borcunu düşer.', payHtml)}
+    ${fromSel}
     ${already.length ? `<p class="muted">Daha önce yüklenmiş ${already.length} satır tekrar eklenmedi.</p>` : ''}
 
     <div class="sticky"><button class="primary" data-act="impApply">Onayla ve uygula</button></div>
@@ -263,18 +286,26 @@ async function applyImport() {
   let nMatch = 0, nNew = 0;
   const changed = [];
   for (const r of I.rows) {
-    if (!r.selected || r.already || r.kind === 'odeme') continue;
+    if (!r.selected || r.already) continue;
     if (r.matchId) {
       const t = S.transactions.find(x => x.id === r.matchId);
       t.stmt = stmtInfo(r);
       if (!t.bankNote) t.bankNote = r.desc;
       learnRule(t);
       changed.push(t); nMatch++;
+    } else if (r.kind === 'odeme') {
+      const t = {
+        id: uid(), date: r.date, type: 'transfer', amount: -r.amount, paymentId: I.fromId, toId: I.paymentId,
+        categoryIds: [], personIds: [], photoIds: [], note: '', bankNote: r.desc,
+        source: 'ekstre', stmt: stmtInfo(r), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+      };
+      S.transactions.push(t); changed.push(t); nNew++;
     } else {
       const sameAsRule = r.rule && r.rule.categoryIds[0] === r.catId;
       const t = {
         id: uid(), date: r.date, type: 'gider', amount: r.amount, paymentId: I.paymentId,
         categoryIds: r.catId ? (sameAsRule ? [...r.rule.categoryIds] : [r.catId]) : [],
+        photoIds: [],
         personIds: sameAsRule ? [...(r.rule.personIds || [])] : [],
         note: '',
         bankNote: r.desc + (r.installment ? ` · Taksit ${r.installment}${r.total ? ' (toplam ' + money(r.total) + ', alış ' + fmtDate(r.purchaseDate) + ')' : ''}` : ''),
@@ -323,5 +354,6 @@ document.addEventListener('change', (e) => {
     if (el.value) S.imp.rows.forEach(o => { if (o !== r && o.matchId === el.value) o.matchId = null; });
     r.matchId = el.value || null; r.selected = true; render();
   }
-  if (el.dataset.imp === 'pay') { S.imp.paymentId = el.value; analyze(S.imp); render(); }
+  if (el.dataset.imp === 'pay') { S.imp.paymentId = el.value; if (S.imp.fromId === el.value) S.imp.fromId = defaultFrom(el.value); analyze(S.imp); render(); }
+  if (el.dataset.imp === 'from') { S.imp.fromId = el.value; render(); }
 });

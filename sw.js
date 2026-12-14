@@ -1,7 +1,7 @@
 // Çevrimdışı çalışma: uygulama dosyaları telefonda önbelleğe alınır.
 // Yeni sürüm yüklediğinde uygulama bir sonraki açılışta güncellenir.
-const CACHE = 'cuzdan-v3';
-const ASSETS = ['./', 'index.html', 'style.css', 'js/db.js', 'js/app.js', 'js/import.js',
+const CACHE = 'cuzdan-v4';
+const ASSETS = ['./', 'index.html', 'style.css', 'js/db.js', 'js/app.js', 'js/photos.js', 'js/import.js',
   'vendor/xlsx.full.min.js',
   'vendor/pdfjs/pdf.min.js', 'vendor/pdfjs/pdf.worker.min.js', 'manifest.json', 'icons/icon-180.png', 'icons/icon-512.png'];
 

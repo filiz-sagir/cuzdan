@@ -5,8 +5,8 @@
 'use strict';
 
 const DB_NAME = 'cuzdan';
-const DB_VERSION = 2; // 2: 'persons' (kişiler) eklendi
-const STORES = ['transactions', 'categories', 'payments', 'persons', 'meta'];
+const DB_VERSION = 3; // 2: 'persons' (kişiler), 3: 'photos' (fiş fotoğrafları)
+const STORES = ['transactions', 'categories', 'payments', 'persons', 'photos', 'meta'];
 let _db = null;
 
 function openDB() {
@@ -36,6 +36,8 @@ function _run(store, mode, fn) {
 
 const DB = {
   all: (store) => _run(store, 'readonly', s => s.getAll()),
+  get: (store, id) => _run(store, 'readonly', s => s.get(id)),
+  keys: (store) => _run(store, 'readonly', s => s.getAllKeys()),
   put: (store, obj) => _run(store, 'readwrite', s => { s.put(obj); }),
   del: (store, id) => _run(store, 'readwrite', s => { s.delete(id); }),
   putMany: (store, list) => _run(store, 'readwrite', s => { list.forEach(o => s.put(o)); }),

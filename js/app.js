@@ -1,10 +1,15 @@
 // =====================================================================
 //  app.js — Uygulamanın tamamı
 //  Bölümler:
-//   1) Yardımcılar          5) Ekranlar: Kayıtlar
-//   2) Varsayılan veriler   6) Ekranlar: Rapor
-//   3) Durum ve kategori    7) Ekranlar: Ayarlar (kategori, ödeme, veri)
+//   1) Yardımcılar          5) Ekranlar: Kayıtlar (+ filtreler)
+//   2) Varsayılan veriler   6) Ekranlar: Rapor (+ hesap bakiyeleri)
+//   3) Durum ve kategori    7) Ekranlar: Ayarlar (kategori, hesap, kişi, veri)
 //   4) Ekranlar: Ekle       8) Excel / yedek dışa aktarma
+//  Diğer dosyalar: photos.js (fiş fotoğrafları), import.js (ekstre)
+//
+//  Kayıt türleri: 'gider', 'gelir', 'transfer'
+//  Transfer: paymentId (nereden) → toId (nereye). Gelir/gider toplamlarına girmez,
+//  sadece hesap bakiyelerini değiştirir. Kredi kartı borcu ödemesi = banka → kart transferi.
 // =====================================================================
 'use strict';
 
@@ -72,7 +77,10 @@ const DEFAULT_CATEGORIES = {
   ],
   gelir: [['Maaş'], ['Ek gelir'], ['İade'], ['Diğer gelir']],
 };
-const DEFAULT_PAYMENTS = ['Nakit', 'Enpara Kredi Kartı', 'Kuveyt Türk Kredi Kartı', 'Banka Kartı'];
+// [ad, tür]  tür: 'nakit' | 'banka' | 'kart' (kredi kartı)
+const DEFAULT_PAYMENTS = [['Nakit', 'nakit'], ['Enpara Kredi Kartı', 'kart'], ['Kuveyt Türk Kredi Kartı', 'kart'], ['Banka Kartı', 'banka']];
+const KIND_LABEL = { nakit: 'Nakit', banka: 'Banka hesabı', kart: 'Kredi kartı' };
+const TYPE_LABEL = { gider: 'Gider', gelir: 'Gelir', transfer: 'Transfer' };
 
 // ---------------------------------------------------------------------
 // 3) DURUM VE KATEGORİ YARDIMCILARI
@@ -80,13 +88,14 @@ const DEFAULT_PAYMENTS = ['Nakit', 'Enpara Kredi Kartı', 'Kuveyt Türk Kredi Ka
 const S = {
   transactions: [],
   categories: [],   // {id, name, type:'gider'|'gelir', parentId|null, order, archived}
-  payments: [],     // {id, name, order, archived}
+  payments: [],     // hesaplar/ödeme türleri: {id, name, kind, opening (başlangıç bakiyesi; kartta borç eksi), order, archived}
   persons: [],      // {id, name, order, archived} — harcamanın KİMİN için yapıldığı
   meta: {},         // {lastPaymentId, lastBackupAt}
   tab: 'add',
   draft: null,      // Ekle ekranındaki form
   month: todayISO().slice(0, 7),
   settingsType: 'gider',
+  filter: { q: '', type: '', accountId: '', categoryId: '', personId: '', status: '', allMonths: false },
 };
 
 const catById = (id) => S.categories.find(c => c.id === id);
@@ -145,6 +154,22 @@ function findRule(desc) {
 }
 const activePayments = () => S.payments.filter(p => !p.archived).sort((a, b) => a.order - b.order);
 
+// Hesabın bakiyesi: başlangıç + gelirler − giderler ± transferler. Kredi kartında eksi = borç.
+function balanceOf(pid) {
+  let b = payById(pid)?.opening || 0;
+  for (const t of S.transactions) {
+    if (t.type === 'transfer') { if (t.paymentId === pid) b -= t.amount; if (t.toId === pid) b += t.amount; }
+    else if (t.paymentId === pid) b += t.type === 'gider' ? -t.amount : t.amount;
+  }
+  return Math.round(b * 100) / 100;
+}
+function balanceHtml(p) {
+  const b = balanceOf(p.id);
+  if (p.kind === 'kart') return b === 0 ? `<b class="muted">Borç yok</b>`
+    : b < 0 ? `<b class="gider">Borç ${money(-b)}</b>` : `<b class="gelir">Alacak ${money(b)}</b>`;
+  return `<b class="${b < 0 ? 'gider' : ''}">${money(b)}</b>`;
+}
+
 async function saveMeta() { await DB.put('meta', { id: 'meta', ...S.meta }); }
 
 async function seedDefaults() {
@@ -156,7 +181,7 @@ async function seedDefaults() {
       (subs || []).forEach((sub, j) => cats.push({ id: uid(), name: sub, type, parentId: id, order: j, archived: false }));
     });
   }
-  const pays = DEFAULT_PAYMENTS.map((name, i) => ({ id: uid(), name, order: i, archived: false }));
+  const pays = DEFAULT_PAYMENTS.map(([name, kind], i) => ({ id: uid(), name, kind, opening: 0, order: i, archived: false }));
   await DB.putMany('categories', cats);
   await DB.putMany('payments', pays);
 }
@@ -168,7 +193,12 @@ async function loadAll() {
   S.persons = await DB.all('persons');
   const meta = await DB.all('meta');
   S.meta = meta[0] || {};
-  S.transactions.forEach(t => { t.personIds ||= []; t.bankNote ??= ''; t.note ??= ''; });
+  S.transactions.forEach(t => { t.personIds ||= []; t.photoIds ||= []; t.bankNote ??= ''; t.note ??= ''; });
+  // Eski sürümden gelen hesaplara tür ver (addan tahmin; Ayarlar'dan değiştirilebilir)
+  S.payments.forEach(p => {
+    p.kind ||= /kredi/i.test(p.name) ? 'kart' : /nakit/i.test(p.name) ? 'nakit' : 'banka';
+    p.opening ??= 0;
+  });
 }
 
 // ---------------------------------------------------------------------
@@ -179,7 +209,8 @@ const VIEWS = { add: viewAdd, list: viewList, report: viewReport, settings: view
 function render() {
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === S.tab));
   $('#view').innerHTML = VIEWS[S.tab]();
-  if (S.tab === 'report' || S.tab === 'settings') loadXLSX(); // paylaşım hızlı olsun diye önceden yükle
+  if (S.tab !== 'add') loadXLSX(); // paylaşım hızlı olsun diye önceden yükle
+  hydratePhotos(); // fotoğraf küçük resimlerini doldur (photos.js)
 }
 
 function go(tab) { S.tab = tab; render(); window.scrollTo(0, 0); }
@@ -201,7 +232,9 @@ function newDraft(keep = {}) {
     type: keep.type || 'gider',
     amount: '',
     paymentId: keep.paymentId || S.meta.lastPaymentId || activePayments()[0]?.id || null,
+    toId: null,       // sadece transferde: nereye
     categoryIds: [],
+    photoIds: [],
     personIds: [],
     expanded: null,
     date: todayISO(),
@@ -238,18 +271,18 @@ function viewAdd() {
   const persons = activePersons().map(p =>
     `<button class="chip ${d.personIds.includes(p.id) ? 'on' : ''}" data-act="person" data-id="${p.id}">${esc(p.name)}</button>`).join('');
 
-  const backupWarn = backupReminder();
-  return `
-  <section class="add">
-    ${backupWarn}
-    <div class="seg">
-      <button class="${d.type === 'gider' ? 'on gider' : ''}" data-act="type" data-v="gider">Gider</button>
-      <button class="${d.type === 'gelir' ? 'on gelir' : ''}" data-act="type" data-v="gelir">Gelir</button>
-    </div>
-    <input id="amount" class="amount ${d.type}" inputmode="decimal" autocomplete="off"
-      placeholder="0,00 ₺" value="${esc(d.amount)}">
+  const toChips = activePayments().filter(p => p.id !== d.paymentId).map(p =>
+    `<button class="chip ${p.id === d.toId ? 'on' : ''}" data-act="payTo" data-id="${p.id}">${esc(p.name)}</button>`).join('');
 
-    <h3>Ödeme türü</h3>
+  const body = d.type === 'transfer' ? `
+    <h3>Nereden</h3>
+    <div class="chips">${pays}</div>
+    <h3>Nereye</h3>
+    <div class="chips">${toChips}</div>
+    <p class="muted">Kredi kartı borcu ödemesi de bir transferdir: banka hesabından → karta.
+      Transfer gelir/gider sayılmaz, sadece hesap bakiyelerini değiştirir.</p>
+  ` : `
+    <h3>${d.type === 'gelir' ? 'Hangi hesaba' : 'Ödeme türü'}</h3>
     <div class="chips">${pays}</div>
 
     <h3>Kategori <small>(birden fazla seçilebilir)</small></h3>
@@ -259,6 +292,22 @@ function viewAdd() {
     <h3>Kişi <small>(kimin için — isteğe bağlı, birden fazla seçilebilir)</small></h3>
     ${persons ? `<div class="chips">${persons}</div>`
       : `<p class="muted">Henüz kişi yok. <a href="#" data-act="goPersons">Ayarlar'dan ekle</a></p>`}
+  `;
+
+  const backupWarn = backupReminder();
+  return `
+  <section class="add">
+    ${backupWarn}
+    <div class="seg">
+      <button class="${d.type === 'gider' ? 'on gider' : ''}" data-act="type" data-v="gider">Gider</button>
+      <button class="${d.type === 'gelir' ? 'on gelir' : ''}" data-act="type" data-v="gelir">Gelir</button>
+      <button class="${d.type === 'transfer' ? 'on transfer' : ''}" data-act="type" data-v="transfer">Transfer</button>
+    </div>
+    <input id="amount" class="amount ${d.type}" inputmode="decimal" autocomplete="off"
+      placeholder="0,00 ₺" value="${esc(d.amount)}">
+    ${body}
+    <h3>Fiş / fotoğraf <small>(isteğe bağlı)</small></h3>
+    ${photoPicker(d.photoIds)}
 
     <details open>
       <summary>Tarih ve notlar</summary>
@@ -307,6 +356,9 @@ async function saveDraft() {
   readDraftInputs();
   const amount = parseAmount(d.amount);
   if (!amount) { toast('Tutar gir'); $('#amount')?.focus(); return; } // eksi tutar = iade
+  const isTransfer = d.type === 'transfer';
+  if (isTransfer && (!d.toId || d.toId === d.paymentId)) { toast('Nereye gideceğini seç'); return; }
+  if (isTransfer && amount < 0) { toast('Transfer tutarı eksi olamaz'); return; }
   const existing = d.id ? S.transactions.find(t => t.id === d.id) : null;
   const t = {
     id: d.id || uid(),
@@ -314,8 +366,10 @@ async function saveDraft() {
     type: d.type,
     amount,
     paymentId: d.paymentId,
-    categoryIds: [...d.categoryIds],
-    personIds: [...d.personIds],
+    toId: isTransfer ? d.toId : undefined,
+    categoryIds: isTransfer ? [] : [...d.categoryIds],
+    personIds: isTransfer ? [] : [...d.personIds],
+    photoIds: [...d.photoIds],
     note: (d.note || '').trim(),
     bankNote: (d.bankNote || '').trim(),
     source: existing?.source || 'manuel',
@@ -346,7 +400,8 @@ function editTransaction(id) {
   const t = S.transactions.find(x => x.id === id);
   if (!t) return;
   S.draft = {
-    id: t.id, type: t.type, amount: String(t.amount).replace('.', ','), paymentId: t.paymentId,
+    id: t.id, type: t.type, amount: String(t.amount).replace('.', ','), paymentId: t.paymentId, toId: t.toId || null,
+    photoIds: [...(t.photoIds || [])],
     categoryIds: [...t.categoryIds], personIds: [...(t.personIds || [])], expanded: t.categoryIds[0] || null,
     date: t.date, note: t.note || '', bankNote: t.bankNote || '',
   };
@@ -372,10 +427,65 @@ function totals(list) {
   return { gelir, gider, net: gelir - gider };
 }
 const signed = (t) => t.type === 'gider' ? -t.amount : t.amount;
-const txTitle = (t) => t.categoryIds.length ? t.categoryIds.map(catPath).join(', ') : 'Kategorisiz';
+const txTitle = (t) => t.type === 'transfer'
+  ? `${payById(t.paymentId)?.name || '?'} → ${payById(t.toId)?.name || '?'}`
+  : t.categoryIds.length ? t.categoryIds.map(catPath).join(', ') : 'Kategorisiz';
 
-function viewList() {
-  const list = txOfMonth(S.month).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+// ---------- Filtreler ----------
+function applyFilters(list) {
+  const f = S.filter;
+  const q = f.q.trim().toLocaleLowerCase('tr-TR');
+  const catSet = f.categoryId && f.categoryId !== 'none' ? new Set([f.categoryId, ...descendantIds(f.categoryId)]) : null;
+  return list.filter(t => {
+    if (f.type && t.type !== f.type) return false;
+    if (f.accountId && t.paymentId !== f.accountId && t.toId !== f.accountId) return false;
+    if (f.categoryId === 'none' && (t.type === 'transfer' || t.categoryIds.length)) return false;
+    if (catSet && !t.categoryIds.some(id => catSet.has(id))) return false;
+    if (f.personId === 'none' && (t.type === 'transfer' || t.personIds.length)) return false;
+    if (f.personId && f.personId !== 'none' && !t.personIds.includes(f.personId)) return false;
+    if (f.status && statusOf(t) !== f.status) return false;
+    if (q) {
+      const hay = [txTitle(t), t.note, t.bankNote, personNames(t), payById(t.paymentId)?.name,
+        String(t.amount).replace('.', ','), money(t.amount)].join(' ').toLocaleLowerCase('tr-TR');
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+const filteredList = () => applyFilters(S.filter.allMonths ? S.transactions : txOfMonth(S.month))
+  .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+const STATUSES = ['Elle girildi', 'Ekstre ile doğrulandı', 'Ekstreden eklendi'];
+
+function filterPills() {
+  const f = S.filter, out = [];
+  if (f.allMonths) out.push(['allMonths', 'Tüm aylar']);
+  if (f.type) out.push(['type', TYPE_LABEL[f.type]]);
+  if (f.accountId) out.push(['accountId', payById(f.accountId)?.name || '?']);
+  if (f.categoryId) out.push(['categoryId', f.categoryId === 'none' ? 'Kategorisiz' : catPath(f.categoryId)]);
+  if (f.personId) out.push(['personId', f.personId === 'none' ? 'Kişi seçilmemiş' : personById(f.personId)?.name || '?']);
+  if (f.status) out.push(['status', f.status]);
+  return out;
+}
+
+function filterForm() {
+  const f = S.filter;
+  const opt = (v, label, cur) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${esc(label)}</option>`;
+  const cats = S.categories.map(c => ({ id: c.id, path: (c.type === 'gelir' ? 'Gelir: ' : '') + catPath(c.id) }))
+    .sort((a, b) => a.path.localeCompare(b.path, 'tr'));
+  openModal(`
+    <h3>Filtrele</h3>
+    <label>Tür <select id="fType">${opt('', 'Hepsi', f.type)}${Object.entries(TYPE_LABEL).map(([k, v]) => opt(k, v, f.type)).join('')}</select></label>
+    <label>Hesap / ödeme türü <select id="fAcc">${opt('', 'Hepsi', f.accountId)}${S.payments.map(p => opt(p.id, p.name, f.accountId)).join('')}</select></label>
+    <label>Kategori <small>(alt kategorileri de kapsar)</small> <select id="fCat">${opt('', 'Hepsi', f.categoryId)}${opt('none', '— Kategorisiz —', f.categoryId)}${cats.map(c => opt(c.id, c.path, f.categoryId)).join('')}</select></label>
+    <label>Kişi <select id="fPerson">${opt('', 'Hepsi', f.personId)}${opt('none', '— Kişi seçilmemiş —', f.personId)}${S.persons.map(p => opt(p.id, p.name, f.personId)).join('')}</select></label>
+    <label>Durum <select id="fStatus">${opt('', 'Hepsi', f.status)}${STATUSES.map(s => opt(s, s, f.status)).join('')}</select></label>
+    <label class="check"><input type="checkbox" id="fAll" ${f.allMonths ? 'checked' : ''}> Tüm aylarda ara (sadece seçili ay değil)</label>
+    <button class="primary" data-act="filterApply">Uygula</button>
+    <button class="ghost wide" data-act="filterReset">Filtreleri temizle</button>`);
+}
+
+function listBody() {
+  const list = filteredList();
   const tot = totals(list);
   const byDay = {};
   list.forEach(t => (byDay[t.date] ||= []).push(t));
@@ -384,21 +494,35 @@ function viewList() {
     ${byDay[day].map(t => `
       <button class="tx" data-act="edit" data-id="${t.id}">
         <div class="txmain">
-          <div class="txcat">${t.stmt ? '<span class="badge" title="' + statusOf(t) + '">✓</span>' : ''}${esc(txTitle(t))}</div>
-          <div class="txsub">${esc([payById(t.paymentId)?.name, personNames(t), t.note, t.bankNote].filter(Boolean).join(' · '))}</div>
+          <div class="txcat">${t.stmt ? '<span class="badge" title="' + statusOf(t) + '">✓</span>' : ''}${t.photoIds?.length ? '📎 ' : ''}${esc(txTitle(t))}</div>
+          <div class="txsub">${esc([t.type === 'transfer' ? 'Transfer' : payById(t.paymentId)?.name, personNames(t), t.note, t.bankNote].filter(Boolean).join(' · '))}</div>
         </div>
-        <div class="txamt ${t.type}">${signed(t) < 0 ? '−' : '+'}${money(Math.abs(t.amount))}</div>
+        <div class="txamt ${t.type}">${t.type === 'transfer' ? '⇄ ' : signed(t) < 0 ? '−' : '+'}${money(Math.abs(t.amount))}</div>
       </button>`).join('')}`).join('');
 
-  return `<section>
-    ${monthNav()}
+  const filtered = S.filter.q || filterPills().length;
+  return `
     <div class="totals">
       <div><small>Gelir</small><b class="gelir">${money(tot.gelir)}</b></div>
       <div><small>Gider</small><b class="gider">${money(tot.gider)}</b></div>
       <div><small>Net</small><b>${money(tot.net)}</b></div>
     </div>
+    <p class="muted count">${list.length} kayıt${filtered ? ' (filtreli)' : ''}</p>
+    ${days || `<p class="empty">${filtered ? 'Filtreye uyan kayıt yok.' : 'Bu ay kayıt yok.'}</p>`}
+    ${list.length ? `<button class="ghost wide" data-act="exportList">Bu listeyi Excel olarak gönder</button>` : ''}`;
+}
+
+function viewList() {
+  const pills = filterPills();
+  return `<section>
+    ${S.filter.allMonths ? `<div class="monthnav"><span></span><strong>Tüm aylar</strong><span></span></div>` : monthNav()}
+    <div class="searchrow">
+      <input id="fq" type="search" placeholder="Ara: firma, not, kategori, tutar…" value="${esc(S.filter.q)}" autocomplete="off">
+      <button class="ghost" data-act="filterOpen">Filtre${pills.length ? ` (${pills.length})` : ''}</button>
+    </div>
+    ${pills.length ? `<div class="selected">${pills.map(([k, l]) => `<button class="pill" data-act="filterClear" data-k="${k}">${esc(l)} ✕</button>`).join('')}</div>` : ''}
+    <div id="listbody">${listBody()}</div>
     ${stmtButton()}
-    ${days || '<p class="empty">Bu ay kayıt yok.</p>'}
   </section>`;
 }
 
@@ -453,6 +577,9 @@ function viewReport() {
       <div><small>Gider</small><b class="gider">${money(tot.gider)}</b></div>
       <div><small>Net</small><b>${money(tot.net)}</b></div>
     </div>
+    <h3>Hesaplar <small>(bugünkü bakiye)</small></h3>
+    <div class="tree">${activePayments().map(p => `<div class="treeitem"><span>${esc(p.name)}<br><small class="muted">${KIND_LABEL[p.kind]}</small></span>${balanceHtml(p)}</div>`).join('')}</div>
+    <p class="muted">Doğru bakiye için Ayarlar › Hesaplar'dan her hesabın başlangıç bakiyesini gir.</p>
     <h3>Kategoriye göre gider</h3>
     ${byCat.length ? bars(byCat, 'gider') : '<p class="empty">Gider yok.</p>'}
     <h3>Kişiye göre gider <small>(ortak kayıtlar kişiler arasında bölünür)</small></h3>
@@ -482,7 +609,7 @@ function viewSettings() {
 
   const pays = S.payments.sort((a, b) => a.order - b.order).map(p => `
     <div class="treeitem ${p.archived ? 'archived' : ''}">
-      <span>${esc(p.name)}${p.archived ? ' <small>(gizli)</small>' : ''}</span>
+      <span>${esc(p.name)}${p.archived ? ' <small>(gizli)</small>' : ''}<br><small class="muted">${KIND_LABEL[p.kind]} · ${balanceHtml(p)}</small></span>
       <span class="treebtns"><button data-act="payEdit" data-id="${p.id}">✎</button></span>
     </div>`).join('');
 
@@ -502,9 +629,10 @@ function viewSettings() {
     <div class="tree">${tree(null, 0)}</div>
     <button class="ghost wide" data-act="catAdd">＋ Ana kategori ekle</button>
 
-    <h2>Ödeme türleri</h2>
+    <h2>Hesaplar ve ödeme türleri</h2>
+    <p class="muted">Nakit, banka hesapları ve kredi kartları. Transferler ve kart ödemeleri bu hesaplar arasında yapılır.</p>
     <div class="tree">${pays}</div>
-    <button class="ghost wide" data-act="payAdd">＋ Ödeme türü ekle</button>
+    <button class="ghost wide" data-act="payAdd">＋ Hesap ekle</button>
 
     <h2 id="persons">Kişiler</h2>
     <p class="muted">Harcamanın kimin için yapıldığı. Kategoriden bağımsızdır: "Kişisel bakım" + "Filiz" gibi.</p>
@@ -596,10 +724,16 @@ async function personSave(id) {
 }
 
 function payEditForm(p) {
-  const used = p && S.transactions.some(t => t.paymentId === p.id);
+  const used = p && S.transactions.some(t => t.paymentId === p.id || t.toId === p.id);
+  const kind = p?.kind || 'banka';
+  const opening = p ? (kind === 'kart' ? -p.opening : p.opening) : 0;
   openModal(`
-    <h3>${p ? 'Ödeme türünü düzenle' : 'Yeni ödeme türü'}</h3>
+    <h3>${p ? 'Hesabı düzenle' : 'Yeni hesap'}</h3>
     <label>Ad <input id="mName" value="${esc(p?.name || '')}"></label>
+    <label>Tür <select id="mKind">${Object.entries(KIND_LABEL).map(([k, v]) => `<option value="${k}" ${k === kind ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+    <label>Başlangıç bakiyesi <input id="mOpening" inputmode="decimal" value="${opening ? String(opening).replace('.', ',') : ''}" placeholder="0,00"></label>
+    <p class="muted">Uygulamaya ilk kaydı girmeden önceki durum. Banka/nakitte o anki parayı,
+      kredi kartında o anki <b>borcu</b> yaz (örn. 75.462,68). Bakiye buna göre hesaplanır.</p>
     <button class="primary" data-act="paySave" data-id="${p?.id || ''}">Kaydet</button>
     ${p ? `<button class="ghost wide" data-act="payArchive" data-id="${p.id}">${p.archived ? 'Tekrar göster' : 'Gizle (eski kayıtlar korunur)'}</button>
       ${!used ? `<button class="danger wide" data-act="payDelete" data-id="${p.id}">Sil</button>` : ''}` : ''}
@@ -610,9 +744,12 @@ function payEditForm(p) {
 async function paySave(id) {
   const name = $('#mName').value.trim();
   if (!name) return toast('Ad gir');
+  const kind = $('#mKind').value;
+  const raw = parseAmount($('#mOpening').value) || 0;
+  const opening = kind === 'kart' ? -Math.abs(raw) : raw; // kart borcu eksi tutulur
   let p = id ? payById(id) : null;
-  if (p) p.name = name;
-  else { p = { id: uid(), name, order: S.payments.length, archived: false }; S.payments.push(p); }
+  if (p) Object.assign(p, { name, kind, opening });
+  else { p = { id: uid(), name, kind, opening, order: S.payments.length, archived: false }; S.payments.push(p); }
   await DB.put('payments', p);
   closeModal(); render();
 }
@@ -664,19 +801,20 @@ function buildWorkbook(list) {
 
   // 1) İşlemler — her satır bir kayıt
   const maxExtra = Math.max(0, ...sorted.map(t => t.categoryIds.length - 1));
-  const head = ['Tarih', 'Ay', 'Tür', 'Tutar', 'İşaretli Tutar', 'Ödeme Türü', 'Ana Kategori', 'Kategori (tam yol)'];
+  const head = ['Tarih', 'Ay', 'Tür', 'Tutar', 'İşaretli Tutar', 'Hesap / Ödeme Türü', 'Hedef Hesap (transfer)', 'Ana Kategori', 'Kategori (tam yol)'];
   for (let i = 0; i < maxExtra; i++) head.push(`Ek Kategori ${i + 1}`);
-  head.push('Kişiler', 'Notum', 'Ekstre Açıklaması', 'Durum');
+  head.push('Kişiler', 'Notum', 'Ekstre Açıklaması', 'Durum', 'Fiş');
   const rows = [head, ...sorted.map(t => {
     const [first, ...rest] = t.categoryIds;
-    const r = [new Date(t.date + 'T12:00:00'), t.date.slice(0, 7), t.type === 'gider' ? 'Gider' : 'Gelir',
-      t.amount, t.type === 'gider' ? -t.amount : t.amount, payById(t.paymentId)?.name || '',
+    // Transferin işaretli tutarı 0: gelir/gider toplamını değiştirmez
+    const r = [new Date(t.date + 'T12:00:00'), t.date.slice(0, 7), TYPE_LABEL[t.type],
+      t.amount, t.type === 'transfer' ? 0 : signed(t), payById(t.paymentId)?.name || '', payById(t.toId)?.name || '',
       first ? rootOf(first)?.name || '' : '', first ? catPath(first) : ''];
     for (let i = 0; i < maxExtra; i++) r.push(rest[i] ? catPath(rest[i]) : '');
-    r.push(personNames(t), t.note || '', t.bankNote || '', statusOf(t));
+    r.push(personNames(t), t.note || '', t.bankNote || '', statusOf(t), t.photoIds?.length ? 'Var' : '');
     return r;
   })];
-  XLSX.utils.book_append_sheet(wb, sheetFrom(rows, [11, 9, 7, 12, 13, 22, 16, 30, ...Array(maxExtra).fill(24), 18, 30, 30, 20], [3, 4], [0]), 'İşlemler');
+  XLSX.utils.book_append_sheet(wb, sheetFrom(rows, [11, 9, 9, 12, 13, 22, 22, 16, 30, ...Array(maxExtra).fill(24), 18, 30, 30, 20, 6], [3, 4], [0]), 'İşlemler');
 
   // 2) Aylık özet
   const months = [...new Set(sorted.map(t => t.date.slice(0, 7)))].sort();
@@ -702,6 +840,13 @@ function buildWorkbook(list) {
   XLSX.utils.book_append_sheet(wb, pivot(t => t.categoryIds[0] ? catPath(t.categoryIds[0]) : 'Kategorisiz', 'Kategori'), 'Alt Kategori Özeti');
   XLSX.utils.book_append_sheet(wb, pivot(null, 'Kişi', personShares), 'Kişi Özeti');
   XLSX.utils.book_append_sheet(wb, pivot(t => payById(t.paymentId)?.name || '?', 'Ödeme Türü'), 'Ödeme Türü Özeti');
+
+  // Hesap bakiyeleri (tüm kayıtlara göre, bugün itibarıyla)
+  const hrows = [['Hesap', 'Tür', 'Başlangıç Bakiyesi', 'Güncel Bakiye', 'Açıklama'],
+    ...S.payments.map(p => { const b = balanceOf(p.id);
+      return [p.name, KIND_LABEL[p.kind], p.opening || 0, b, p.kind === 'kart' ? (b < 0 ? 'Borç' : '') : ''];
+    })];
+  XLSX.utils.book_append_sheet(wb, sheetFrom(hrows, [26, 14, 18, 16, 10], [2, 3]), 'Hesaplar');
   return wb;
 }
 
@@ -718,6 +863,7 @@ async function backup() {
   const data = {
     app: 'cuzdan', version: 1, exportedAt: new Date().toISOString(),
     transactions: S.transactions, categories: S.categories, payments: S.payments, persons: S.persons, meta: S.meta,
+    photos: await photosForBackup(), // fiş fotoğrafları (photos.js)
   };
   const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
   const ok = await shareFile(blob, `cuzdan-yedek-${todayISO()}.json`);
@@ -733,6 +879,7 @@ async function restore(file) {
     await DB.replaceAll('categories', data.categories || []);
     await DB.replaceAll('payments', data.payments || []);
     await DB.replaceAll('persons', data.persons || []);
+    await DB.replaceAll('photos', await photosFromBackup(data.photos || []));
     await DB.replaceAll('meta', [{ id: 'meta', ...(data.meta || {}) }]);
     await loadAll();
     S.draft = null;
@@ -748,7 +895,17 @@ async function restore(file) {
 // ---------------------------------------------------------------------
 const actions = {
   type: (el) => { readDraftInputs(); S.draft.type = el.dataset.v; S.draft.categoryIds = []; S.draft.expanded = null; render(); },
-  pay: (el) => { readDraftInputs(); S.draft.paymentId = el.dataset.id; render(); },
+  pay: (el) => { readDraftInputs(); S.draft.paymentId = el.dataset.id; if (S.draft.toId === el.dataset.id) S.draft.toId = null; render(); },
+  payTo: (el) => { readDraftInputs(); S.draft.toId = el.dataset.id; render(); },
+  filterOpen: () => filterForm(),
+  filterApply: () => {
+    Object.assign(S.filter, { type: $('#fType').value, accountId: $('#fAcc').value, categoryId: $('#fCat').value,
+      personId: $('#fPerson').value, status: $('#fStatus').value, allMonths: $('#fAll').checked });
+    closeModal(); render();
+  },
+  filterReset: () => { S.filter = { q: S.filter.q, type: '', accountId: '', categoryId: '', personId: '', status: '', allMonths: false }; closeModal(); render(); },
+  filterClear: (el) => { S.filter[el.dataset.k] = el.dataset.k === 'allMonths' ? false : ''; render(); },
+  exportList: () => exportExcel(filteredList(), S.filter.allMonths ? `liste-${todayISO()}` : `liste-${S.month}`),
   person: (el) => {
     readDraftInputs();
     const ids = S.draft.personIds, id = el.dataset.id;
@@ -797,6 +954,10 @@ document.addEventListener('click', (e) => {
 document.addEventListener('change', (e) => {
   if (e.target.id === 'restoreFile' && e.target.files[0]) restore(e.target.files[0]);
 });
+// Arama kutusu: yazdıkça sadece liste yenilenir (klavye kapanmasın diye)
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'fq') { S.filter.q = e.target.value; $('#listbody').innerHTML = listBody(); hydratePhotos(); }
+});
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && S.tab === 'add' && ['amount', 'note', 'bankNote'].includes(e.target.id)) { e.preventDefault(); saveDraft(); }
 });
@@ -808,6 +969,8 @@ document.addEventListener('DOMContentLoaded', async function init() {
   await openDB();
   await loadAll();
   if (!S.categories.length && !S.payments.length) { await seedDefaults(); await loadAll(); }
+  await DB.putMany('payments', S.payments); // eski sürümden gelen hesaplara eklenen 'tür' bilgisini kaydet
+  cleanupPhotos(); // hiçbir kayda bağlı olmayan fotoğrafları sil (photos.js)
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   render();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
