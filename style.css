@@ -1,0 +1,122 @@
+/* ===== Renkler (buradan kolayca değiştirilebilir) ===== */
+:root {
+  --bg: #f4f5f7; --card: #ffffff; --text: #1c1f24; --muted: #6b7280; --line: #e3e5e9;
+  --accent: #0f766e; --gider: #c2410c; --gelir: #15803d; --pay: #4f46e5;
+  --chip: #eceef1; --radius: 12px;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111317; --card: #1b1e24; --text: #eceef1; --muted: #9aa1ab; --line: #2a2e36;
+    --accent: #2dd4bf; --gider: #fb923c; --gelir: #4ade80; --pay: #a5b4fc; --chip: #262a32; }
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--bg); color: var(--text);
+  font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; }
+main { max-width: 640px; margin: 0 auto;
+  padding: calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 90px); }
+h2 { margin: 28px 0 10px; font-size: 20px; }
+h3 { margin: 20px 0 8px; font-size: 15px; color: var(--muted); font-weight: 600; }
+h3 small { font-weight: 400; }
+.muted { color: var(--muted); font-size: 14px; }
+.empty { color: var(--muted); text-align: center; padding: 24px 0; }
+
+/* ----- Sekme çubuğu ----- */
+.tabbar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; background: var(--card);
+  border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); z-index: 5; }
+.tabbar button { flex: 1; padding: 8px 0 6px; font-size: 11px; color: var(--muted); display: flex; flex-direction: column; align-items: center; }
+.tabbar button span { font-size: 20px; line-height: 1.2; }
+.tabbar button.active { color: var(--accent); }
+
+/* ----- Gider/Gelir anahtarı ----- */
+.seg { display: flex; background: var(--chip); border-radius: var(--radius); padding: 3px; }
+.seg button { flex: 1; padding: 9px; border-radius: 10px; font-weight: 600; color: var(--muted); }
+.seg button.on { background: var(--card); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.seg button.on.gider { color: var(--gider); } .seg button.on.gelir { color: var(--gelir); }
+.seg.small { margin-bottom: 10px; }
+
+/* ----- Tutar ----- */
+.amount { width: 100%; margin-top: 14px; padding: 14px; font-size: 40px; font-weight: 700; text-align: center;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); outline: none; }
+.amount.gider { color: var(--gider); } .amount.gelir { color: var(--gelir); }
+.amount:focus { border-color: var(--accent); }
+
+/* ----- Seçim çipleri ----- */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips.sub { margin-top: 10px; padding: 10px; background: var(--card); border-radius: var(--radius); border: 1px dashed var(--line); }
+.sublabel { width: 100%; font-size: 12px; color: var(--muted); }
+.chip { padding: 9px 14px; border-radius: 999px; background: var(--chip); font-size: 15px; }
+.chip.on { background: var(--accent); color: #fff; }
+.chip.part { box-shadow: inset 0 0 0 2px var(--accent); }
+.chip.open:not(.on) { box-shadow: inset 0 0 0 1px var(--muted); }
+.selected { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.pill { padding: 6px 10px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 13px; }
+
+/* ----- Form ----- */
+details { margin-top: 18px; background: var(--card); border-radius: var(--radius); padding: 10px 14px; }
+summary { color: var(--muted); font-weight: 600; }
+label { display: block; margin-top: 10px; font-size: 14px; color: var(--muted); }
+label input, label select { display: block; width: 100%; margin-top: 4px; padding: 10px; font-size: 16px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); }
+.primary { display: block; width: 100%; margin-top: 20px; padding: 15px; border-radius: var(--radius);
+  background: var(--accent); color: #fff; font-weight: 700; font-size: 17px; }
+.ghost, .danger { padding: 12px; border-radius: var(--radius); background: var(--card); border: 1px solid var(--line); font-weight: 600; }
+.danger { color: #dc2626; }
+.wide { display: block; width: 100%; margin-top: 10px; text-align: center; }
+.row2 { display: flex; gap: 10px; margin-top: 10px; } .row2 > * { flex: 1; }
+.filebtn { color: var(--text); font-size: 16px; }
+.warn { background: #fef3c7; color: #78350f; border-radius: var(--radius); padding: 10px 12px; font-size: 14px; margin-bottom: 12px; cursor: pointer; }
+
+/* ----- Ay gezgini ve toplamlar ----- */
+.monthnav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.monthnav button { font-size: 26px; padding: 4px 16px; color: var(--accent); }
+.totals { display: flex; gap: 8px; }
+.totals > div { flex: 1; background: var(--card); border-radius: var(--radius); padding: 10px; }
+.totals small { display: block; color: var(--muted); font-size: 12px; }
+.totals b { font-size: 15px; }
+.gider { color: var(--gider); } .gelir { color: var(--gelir); }
+
+/* ----- Kayıt listesi ----- */
+.day { margin: 18px 0 6px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.tx { display: flex; width: 100%; text-align: left; align-items: center; gap: 10px; background: var(--card);
+  padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.day + .tx { border-top-left-radius: var(--radius); border-top-right-radius: var(--radius); }
+.tx:has(+ .day), .tx:last-child { border-bottom-left-radius: var(--radius); border-bottom-right-radius: var(--radius); border-bottom: 0; }
+.txmain { flex: 1; min-width: 0; }
+.txcat { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.txsub { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.txamt { font-weight: 700; white-space: nowrap; }
+
+/* ----- Rapor ----- */
+.bar { margin-bottom: 10px; }
+.barlabel { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 3px; }
+.bartrack { height: 8px; background: var(--chip); border-radius: 4px; overflow: hidden; }
+.barfill { height: 100%; border-radius: 4px; }
+.barfill.gider { background: var(--gider); } .barfill.pay { background: var(--pay); }
+.trend { display: flex; gap: 6px; height: 140px; background: var(--card); border-radius: var(--radius); padding: 12px 8px 6px; }
+.col { flex: 1; display: flex; flex-direction: column; align-items: center; }
+.colbars { flex: 1; width: 100%; display: flex; gap: 3px; align-items: flex-end; justify-content: center; }
+.cb { width: 40%; max-width: 16px; border-radius: 3px 3px 0 0; min-height: 1px; }
+.cb.gelir { background: var(--gelir); } .cb.gider { background: var(--gider); }
+.col small { font-size: 11px; color: var(--muted); margin-top: 4px; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin: 0 3px 0 8px; }
+.dot.gelir { background: var(--gelir); } .dot.gider { background: var(--gider); }
+
+/* ----- Ayarlar ağaç listesi ----- */
+.tree { background: var(--card); border-radius: var(--radius); overflow: hidden; }
+.treeitem { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.treeitem:last-child { border-bottom: 0; }
+.treeitem.archived { opacity: .5; }
+.treebtns button { padding: 4px 10px; font-size: 18px; color: var(--accent); }
+
+/* ----- Alt pencere ve bildirim ----- */
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: flex; align-items: flex-end; z-index: 10; }
+.modal.hidden { display: none; }
+.sheet { width: 100%; max-width: 640px; margin: 0 auto; background: var(--bg); border-radius: 18px 18px 0 0;
+  padding: 18px 16px calc(env(safe-area-inset-bottom) + 18px); max-height: 90vh; overflow: auto; }
+.sheet h3 { margin-top: 0; color: var(--text); font-size: 18px; }
+.toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 80px); transform: translate(-50%, 20px);
+  background: #111; color: #fff; padding: 10px 16px; border-radius: 999px; font-size: 14px; opacity: 0;
+  transition: .2s; pointer-events: none; z-index: 20; }
+.toast.show { opacity: .92; transform: translate(-50%, 0); }

@@ -1,0 +1,689 @@
+// =====================================================================
+//  app.js — Uygulamanın tamamı
+//  Bölümler:
+//   1) Yardımcılar          5) Ekranlar: Kayıtlar
+//   2) Varsayılan veriler   6) Ekranlar: Rapor
+//   3) Durum ve kategori    7) Ekranlar: Ayarlar (kategori, ödeme, veri)
+//   4) Ekranlar: Ekle       8) Excel / yedek dışa aktarma
+// =====================================================================
+'use strict';
+
+// ---------------------------------------------------------------------
+// 1) YARDIMCILAR
+// ---------------------------------------------------------------------
+const $ = (sel, el = document) => el.querySelector(sel);
+const uid = () => (crypto.randomUUID ? crypto.randomUUID()
+  : Date.now().toString(36) + Math.random().toString(36).slice(2));
+const moneyFmt = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' });
+const money = (n) => moneyFmt.format(n || 0);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g,
+  c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function todayISO() {
+  const d = new Date();
+  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+  return d.toISOString().slice(0, 10);
+}
+const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz',
+  'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+const monthLabel = (ym) => `${MONTHS[+ym.slice(5, 7) - 1]} ${ym.slice(0, 4)}`;
+function shiftMonth(ym, delta) {
+  const d = new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + delta, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+function dayLabel(iso) {
+  const d = new Date(iso + 'T00:00:00');
+  return d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' });
+}
+
+// "1.234,56" / "12,5" / "12.5" / "1.500" → sayı
+function parseAmount(str) {
+  let s = String(str || '').trim().replace(/\s|₺|TL/gi, '');
+  if (!s) return NaN;
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ''); // binlik ayraç
+  return Math.round(parseFloat(s) * 100) / 100;
+}
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+// ---------------------------------------------------------------------
+// 2) VARSAYILAN VERİLER (ilk açılışta bir kez yüklenir, sonra Ayarlar'dan değiştirilebilir)
+// ---------------------------------------------------------------------
+const DEFAULT_CATEGORIES = {
+  gider: [
+    ['Market'],
+    ['Yeme-İçme', ['Restoran', 'Kafe', 'Paket servis']],
+    ['Ulaşım', ['Yakıt', 'Toplu taşıma', 'Taksi', 'Otopark']],
+    ['Ev', ['Kira', 'Aidat', 'Fatura', 'Eşya']],
+    ['Sağlık', ['İlaç', 'Doktor']],
+    ['Giyim'],
+    ['Eğlence', ['Sinema', 'Abonelik']],
+    ['Eğitim'],
+    ['Kişisel bakım'],
+    ['Hediye'],
+    ['Diğer'],
+  ],
+  gelir: [['Maaş'], ['Ek gelir'], ['İade'], ['Diğer gelir']],
+};
+const DEFAULT_PAYMENTS = ['Nakit', 'Enpara Kredi Kartı', 'Kuveyt Türk Kredi Kartı', 'Banka Kartı'];
+
+// ---------------------------------------------------------------------
+// 3) DURUM VE KATEGORİ YARDIMCILARI
+// ---------------------------------------------------------------------
+const S = {
+  transactions: [],
+  categories: [],   // {id, name, type:'gider'|'gelir', parentId|null, order, archived}
+  payments: [],     // {id, name, order, archived}
+  meta: {},         // {lastPaymentId, lastBackupAt}
+  tab: 'add',
+  draft: null,      // Ekle ekranındaki form
+  month: todayISO().slice(0, 7),
+  settingsType: 'gider',
+};
+
+const catById = (id) => S.categories.find(c => c.id === id);
+const payById = (id) => S.payments.find(p => p.id === id);
+const childrenOf = (parentId, type, includeArchived = false) => S.categories
+  .filter(c => c.parentId === parentId && c.type === type && (includeArchived || !c.archived))
+  .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, 'tr'));
+function ancestors(id) { // kökten kendisine kadar
+  const out = [];
+  let c = catById(id);
+  while (c) { out.unshift(c); c = c.parentId ? catById(c.parentId) : null; }
+  return out;
+}
+const catPath = (id) => ancestors(id).map(c => c.name).join(' › ') || '(silinmiş kategori)';
+const rootOf = (id) => ancestors(id)[0];
+const isAncestor = (a, b) => ancestors(b).some(c => c.id === a && c.id !== b); // a, b'nin atası mı?
+function descendantIds(id) {
+  const out = [];
+  const walk = (pid) => S.categories.filter(c => c.parentId === pid).forEach(c => { out.push(c.id); walk(c.id); });
+  walk(id);
+  return out;
+}
+const activePayments = () => S.payments.filter(p => !p.archived).sort((a, b) => a.order - b.order);
+
+async function saveMeta() { await DB.put('meta', { id: 'meta', ...S.meta }); }
+
+async function seedDefaults() {
+  const cats = [];
+  for (const type of ['gider', 'gelir']) {
+    DEFAULT_CATEGORIES[type].forEach(([name, subs], i) => {
+      const id = uid();
+      cats.push({ id, name, type, parentId: null, order: i, archived: false });
+      (subs || []).forEach((sub, j) => cats.push({ id: uid(), name: sub, type, parentId: id, order: j, archived: false }));
+    });
+  }
+  const pays = DEFAULT_PAYMENTS.map((name, i) => ({ id: uid(), name, order: i, archived: false }));
+  await DB.putMany('categories', cats);
+  await DB.putMany('payments', pays);
+}
+
+async function loadAll() {
+  S.transactions = await DB.all('transactions');
+  S.categories = await DB.all('categories');
+  S.payments = await DB.all('payments');
+  const meta = await DB.all('meta');
+  S.meta = meta[0] || {};
+}
+
+// ---------------------------------------------------------------------
+// GENEL ÇİZİM
+// ---------------------------------------------------------------------
+function render() {
+  document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === S.tab));
+  const views = { add: viewAdd, list: viewList, report: viewReport, settings: viewSettings };
+  $('#view').innerHTML = views[S.tab]();
+  if (S.tab === 'report' || S.tab === 'settings') loadXLSX(); // paylaşım hızlı olsun diye önceden yükle
+}
+
+function go(tab) { S.tab = tab; render(); window.scrollTo(0, 0); }
+
+function monthNav() {
+  return `<div class="monthnav">
+    <button data-act="month" data-d="-1">‹</button>
+    <strong>${monthLabel(S.month)}</strong>
+    <button data-act="month" data-d="1">›</button>
+  </div>`;
+}
+
+// ---------------------------------------------------------------------
+// 4) EKLE EKRANI (hızlı giriş)
+// ---------------------------------------------------------------------
+function newDraft(keep = {}) {
+  return {
+    id: null,
+    type: keep.type || 'gider',
+    amount: '',
+    paymentId: keep.paymentId || S.meta.lastPaymentId || activePayments()[0]?.id || null,
+    categoryIds: [],
+    expanded: null,
+    date: todayISO(),
+    note: '',
+  };
+}
+
+function viewAdd() {
+  const d = S.draft || (S.draft = newDraft());
+  const pays = activePayments().map(p =>
+    `<button class="chip ${p.id === d.paymentId ? 'on' : ''}" data-act="pay" data-id="${p.id}">${esc(p.name)}</button>`).join('');
+
+  // Seçili kategoriler (en üstte, dokununca kaldırılır)
+  const selected = d.categoryIds.map(id =>
+    `<button class="pill" data-act="unsel" data-id="${id}">${esc(catPath(id))} ✕</button>`).join('');
+
+  // Kök kategoriler + açılmış olan dalın alt seviyeleri
+  const catChip = (c) => {
+    const hasKids = childrenOf(c.id, d.type).length > 0;
+    const on = d.categoryIds.includes(c.id);
+    const part = d.categoryIds.some(id => isAncestor(c.id, id)); // altından biri seçili
+    const open = d.expanded && (d.expanded === c.id || isAncestor(c.id, d.expanded));
+    return `<button class="chip ${on ? 'on' : ''} ${part ? 'part' : ''} ${open ? 'open' : ''}" data-act="cat" data-id="${c.id}">${esc(c.name)}${hasKids ? ' ▾' : ''}</button>`;
+  };
+  let rows = `<div class="chips">${childrenOf(null, d.type).map(catChip).join('')}</div>`;
+  if (d.expanded && catById(d.expanded)) {
+    for (const node of ancestors(d.expanded)) {
+      const kids = childrenOf(node.id, d.type);
+      if (kids.length) rows += `<div class="chips sub"><span class="sublabel">${esc(node.name)} ›</span>${kids.map(catChip).join('')}</div>`;
+    }
+  }
+
+  const backupWarn = backupReminder();
+  return `
+  <section class="add">
+    ${backupWarn}
+    <div class="seg">
+      <button class="${d.type === 'gider' ? 'on gider' : ''}" data-act="type" data-v="gider">Gider</button>
+      <button class="${d.type === 'gelir' ? 'on gelir' : ''}" data-act="type" data-v="gelir">Gelir</button>
+    </div>
+    <input id="amount" class="amount ${d.type}" inputmode="decimal" autocomplete="off"
+      placeholder="0,00 ₺" value="${esc(d.amount)}">
+
+    <h3>Ödeme türü</h3>
+    <div class="chips">${pays}</div>
+
+    <h3>Kategori <small>(birden fazla seçilebilir)</small></h3>
+    ${selected ? `<div class="selected">${selected}</div>` : ''}
+    ${rows}
+
+    <details ${d.note || d.date !== todayISO() ? 'open' : ''}>
+      <summary>Tarih ve not</summary>
+      <label>Tarih <input id="date" type="date" value="${d.date}"></label>
+      <label>Not <input id="note" type="text" value="${esc(d.note)}" placeholder="İsteğe bağlı"></label>
+    </details>
+
+    <button class="primary" data-act="save">${d.id ? 'Güncelle' : 'Kaydet'}</button>
+    ${d.id ? `<div class="row2">
+      <button class="ghost" data-act="cancelEdit">Vazgeç</button>
+      <button class="danger" data-act="delete">Sil</button></div>` : ''}
+  </section>`;
+}
+
+function backupReminder() {
+  if (!S.transactions.length) return '';
+  const last = S.meta.lastBackupAt ? new Date(S.meta.lastBackupAt) : null;
+  const days = last ? Math.floor((Date.now() - last) / 864e5) : null;
+  if (days !== null && days < 14) return '';
+  return `<div class="warn" data-act="goBackup">⚠︎ ${days === null ? 'Henüz hiç yedek almadın.' : `Son yedek ${days} gün önce.`}
+    Veriler sadece bu telefonda. Yedek almak için dokun.</div>`;
+}
+
+function toggleCategory(id) {
+  const d = S.draft;
+  if (d.categoryIds.includes(id)) {
+    if (d.expanded !== id && childrenOf(id, d.type).length) { d.expanded = id; return; }
+    d.categoryIds = d.categoryIds.filter(x => x !== id);
+    d.expanded = catById(id)?.parentId || null;
+  } else {
+    // Bir alt kategori seçilince onun üst kategorisi (ve tersi) seçimden düşer: alt, üstü zaten kapsar.
+    d.categoryIds = d.categoryIds.filter(x => !isAncestor(x, id) && !isAncestor(id, x));
+    d.categoryIds.push(id);
+    d.expanded = id;
+  }
+}
+
+async function saveDraft() {
+  const d = S.draft;
+  readDraftInputs();
+  const amount = parseAmount(d.amount);
+  if (!(amount > 0)) { toast('Tutar gir'); $('#amount')?.focus(); return; }
+  const existing = d.id ? S.transactions.find(t => t.id === d.id) : null;
+  const t = {
+    id: d.id || uid(),
+    date: d.date || todayISO(),
+    type: d.type,
+    amount,
+    paymentId: d.paymentId,
+    categoryIds: [...d.categoryIds],
+    note: (d.note || '').trim(),
+    source: existing?.source || 'manuel',
+    createdAt: existing?.createdAt || new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+  await DB.put('transactions', t);
+  if (existing) Object.assign(existing, t); else S.transactions.push(t);
+  S.meta.lastPaymentId = d.paymentId;
+  await saveMeta();
+  toast(existing ? 'Güncellendi' : `Kaydedildi: ${money(amount)}`);
+  S.draft = newDraft({ type: d.type, paymentId: d.paymentId });
+  if (existing) { S.month = t.date.slice(0, 7); go('list'); } else render();
+}
+
+function readDraftInputs() {
+  const d = S.draft;
+  if (!d) return;
+  if ($('#amount')) d.amount = $('#amount').value;
+  if ($('#date')) d.date = $('#date').value;
+  if ($('#note')) d.note = $('#note').value;
+}
+
+function editTransaction(id) {
+  const t = S.transactions.find(x => x.id === id);
+  if (!t) return;
+  S.draft = {
+    id: t.id, type: t.type, amount: String(t.amount).replace('.', ','), paymentId: t.paymentId,
+    categoryIds: [...t.categoryIds], expanded: t.categoryIds[0] || null, date: t.date, note: t.note,
+  };
+  go('add');
+}
+
+async function deleteTransaction(id) {
+  if (!confirm('Bu kayıt silinsin mi?')) return;
+  await DB.del('transactions', id);
+  S.transactions = S.transactions.filter(t => t.id !== id);
+  S.draft = newDraft();
+  toast('Silindi');
+  go('list');
+}
+
+// ---------------------------------------------------------------------
+// 5) KAYITLAR EKRANI
+// ---------------------------------------------------------------------
+const txOfMonth = (ym) => S.transactions.filter(t => t.date.startsWith(ym));
+function totals(list) {
+  const gelir = list.filter(t => t.type === 'gelir').reduce((s, t) => s + t.amount, 0);
+  const gider = list.filter(t => t.type === 'gider').reduce((s, t) => s + t.amount, 0);
+  return { gelir, gider, net: gelir - gider };
+}
+const txTitle = (t) => t.categoryIds.length ? t.categoryIds.map(catPath).join(', ') : 'Kategorisiz';
+
+function viewList() {
+  const list = txOfMonth(S.month).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+  const tot = totals(list);
+  const byDay = {};
+  list.forEach(t => (byDay[t.date] ||= []).push(t));
+  const days = Object.keys(byDay).map(day => `
+    <h4 class="day">${dayLabel(day)}</h4>
+    ${byDay[day].map(t => `
+      <button class="tx" data-act="edit" data-id="${t.id}">
+        <div class="txmain">
+          <div class="txcat">${esc(txTitle(t))}</div>
+          <div class="txsub">${esc(payById(t.paymentId)?.name || '')}${t.note ? ' · ' + esc(t.note) : ''}</div>
+        </div>
+        <div class="txamt ${t.type}">${t.type === 'gider' ? '−' : '+'}${money(t.amount)}</div>
+      </button>`).join('')}`).join('');
+
+  return `<section>
+    ${monthNav()}
+    <div class="totals">
+      <div><small>Gelir</small><b class="gelir">${money(tot.gelir)}</b></div>
+      <div><small>Gider</small><b class="gider">${money(tot.gider)}</b></div>
+      <div><small>Net</small><b>${money(tot.net)}</b></div>
+    </div>
+    ${days || '<p class="empty">Bu ay kayıt yok.</p>'}
+  </section>`;
+}
+
+// ---------------------------------------------------------------------
+// 6) RAPOR EKRANI
+//  Not: Birden fazla kategorisi olan bir kayıt, tutarlarda İLK seçilen kategoriye sayılır
+//  (aksi halde toplamlar şişer). Diğer kategoriler "etiket" gibi davranır.
+// ---------------------------------------------------------------------
+function groupSum(list, keyFn) {
+  const m = new Map();
+  list.forEach(t => { const k = keyFn(t); m.set(k, (m.get(k) || 0) + t.amount); });
+  return [...m.entries()].sort((a, b) => b[1] - a[1]);
+}
+function bars(rows, cls) {
+  const max = Math.max(...rows.map(r => r[1]), 1);
+  return rows.map(([label, v]) => `
+    <div class="bar"><div class="barlabel"><span>${esc(label)}</span><b>${money(v)}</b></div>
+    <div class="bartrack"><div class="barfill ${cls}" style="width:${(v / max * 100).toFixed(1)}%"></div></div></div>`).join('');
+}
+
+function viewReport() {
+  const list = txOfMonth(S.month);
+  const gider = list.filter(t => t.type === 'gider');
+  const tot = totals(list);
+  const byCat = groupSum(gider, t => t.categoryIds[0] ? rootOf(t.categoryIds[0])?.name || '?' : 'Kategorisiz');
+  const byPay = groupSum(gider, t => payById(t.paymentId)?.name || '?');
+
+  // Son 6 ay gelir/gider
+  const months = Array.from({ length: 6 }, (_, i) => shiftMonth(S.month, i - 5));
+  const mt = months.map(m => ({ m, ...totals(txOfMonth(m)) }));
+  const mmax = Math.max(...mt.map(x => Math.max(x.gelir, x.gider)), 1);
+  const trend = mt.map(x => `
+    <div class="col">
+      <div class="colbars">
+        <div class="cb gelir" style="height:${x.gelir / mmax * 100}%"></div>
+        <div class="cb gider" style="height:${x.gider / mmax * 100}%"></div>
+      </div>
+      <small>${MONTHS[+x.m.slice(5) - 1].slice(0, 3)}</small>
+    </div>`).join('');
+
+  return `<section>
+    ${monthNav()}
+    <div class="totals">
+      <div><small>Gelir</small><b class="gelir">${money(tot.gelir)}</b></div>
+      <div><small>Gider</small><b class="gider">${money(tot.gider)}</b></div>
+      <div><small>Net</small><b>${money(tot.net)}</b></div>
+    </div>
+    <h3>Kategoriye göre gider</h3>
+    ${byCat.length ? bars(byCat, 'gider') : '<p class="empty">Gider yok.</p>'}
+    <h3>Ödeme türüne göre gider</h3>
+    ${byPay.length ? bars(byPay, 'pay') : '<p class="empty">Gider yok.</p>'}
+    <h3>Son 6 ay <small><i class="dot gelir"></i>gelir <i class="dot gider"></i>gider</small></h3>
+    <div class="trend">${trend}</div>
+    <button class="primary" data-act="exportMonth">Bu ayı Excel olarak gönder</button>
+    <button class="ghost wide" data-act="exportAll">Tüm verileri Excel olarak gönder</button>
+  </section>`;
+}
+
+// ---------------------------------------------------------------------
+// 7) AYARLAR EKRANI
+// ---------------------------------------------------------------------
+function viewSettings() {
+  const type = S.settingsType;
+  const tree = (parentId, depth) => childrenOf(parentId, type, true).map(c => `
+    <div class="treeitem ${c.archived ? 'archived' : ''}" style="padding-left:${12 + depth * 18}px">
+      <span>${depth ? '└ ' : ''}${esc(c.name)}${c.archived ? ' <small>(gizli)</small>' : ''}</span>
+      <span class="treebtns">
+        <button data-act="catAdd" data-id="${c.id}" title="Alt kategori ekle">＋</button>
+        <button data-act="catEdit" data-id="${c.id}" title="Düzenle">✎</button>
+      </span>
+    </div>${tree(c.id, depth + 1)}`).join('');
+
+  const pays = S.payments.sort((a, b) => a.order - b.order).map(p => `
+    <div class="treeitem ${p.archived ? 'archived' : ''}">
+      <span>${esc(p.name)}${p.archived ? ' <small>(gizli)</small>' : ''}</span>
+      <span class="treebtns"><button data-act="payEdit" data-id="${p.id}">✎</button></span>
+    </div>`).join('');
+
+  const last = S.meta.lastBackupAt ? new Date(S.meta.lastBackupAt).toLocaleString('tr-TR') : 'hiç alınmadı';
+  return `<section>
+    <h2>Kategoriler</h2>
+    <div class="seg small">
+      <button class="${type === 'gider' ? 'on gider' : ''}" data-act="setType" data-v="gider">Gider</button>
+      <button class="${type === 'gelir' ? 'on gelir' : ''}" data-act="setType" data-v="gelir">Gelir</button>
+    </div>
+    <div class="tree">${tree(null, 0)}</div>
+    <button class="ghost wide" data-act="catAdd">＋ Ana kategori ekle</button>
+
+    <h2>Ödeme türleri</h2>
+    <div class="tree">${pays}</div>
+    <button class="ghost wide" data-act="payAdd">＋ Ödeme türü ekle</button>
+
+    <h2>Veri</h2>
+    <p class="muted">${S.transactions.length} kayıt · Son yedek: ${last}<br>
+      Veriler yalnızca bu telefonda durur. Telefon kaybolur ya da uygulama silinirse yedek olmadan geri gelmez.</p>
+    <button class="primary" data-act="exportAll">Excel olarak gönder</button>
+    <button class="ghost wide" data-act="backup">Yedek al (.json)</button>
+    <label class="ghost wide filebtn">Yedekten geri yükle
+      <input type="file" id="restoreFile" accept=".json,application/json" hidden></label>
+  </section>`;
+}
+
+// Basit alttan açılan pencere
+function openModal(html) {
+  const m = $('#modal');
+  m.innerHTML = `<div class="sheet">${html}</div>`;
+  m.classList.remove('hidden');
+}
+function closeModal() { $('#modal').classList.add('hidden'); $('#modal').innerHTML = ''; }
+
+function catEditForm(cat, parentId) {
+  const type = cat ? cat.type : S.settingsType;
+  const banned = cat ? [cat.id, ...descendantIds(cat.id)] : [];
+  const opts = S.categories.filter(c => c.type === type && !banned.includes(c.id))
+    .map(c => ({ id: c.id, path: catPath(c.id) }))
+    .sort((a, b) => a.path.localeCompare(b.path, 'tr'));
+  const current = cat ? cat.parentId : (parentId || null);
+  const used = cat ? S.transactions.some(t => t.categoryIds.some(id => id === cat.id || descendantIds(cat.id).includes(id))) : false;
+  openModal(`
+    <h3>${cat ? 'Kategoriyi düzenle' : 'Yeni kategori'}</h3>
+    <label>Ad <input id="mName" value="${esc(cat?.name || '')}"></label>
+    <label>Üst kategori
+      <select id="mParent"><option value="">(Yok — ana kategori)</option>
+        ${opts.map(o => `<option value="${o.id}" ${o.id === current ? 'selected' : ''}>${esc(o.path)}</option>`).join('')}
+      </select></label>
+    ${cat ? `<p class="muted">Ad değişince eski kayıtlar da yeni adla görünür.</p>` : ''}
+    <button class="primary" data-act="catSave" data-id="${cat?.id || ''}">Kaydet</button>
+    ${cat ? `<button class="ghost wide" data-act="catArchive" data-id="${cat.id}">${cat.archived ? 'Tekrar göster' : 'Gizle (eski kayıtlar korunur)'}</button>
+      ${!used && !descendantIds(cat.id).length ? `<button class="danger wide" data-act="catDelete" data-id="${cat.id}">Sil</button>` : ''}` : ''}
+    <button class="ghost wide" data-act="close">Kapat</button>`);
+  setTimeout(() => $('#mName')?.focus(), 50);
+}
+
+async function catSave(id) {
+  const name = $('#mName').value.trim();
+  if (!name) return toast('Ad gir');
+  const parentId = $('#mParent').value || null;
+  let cat = id ? catById(id) : null;
+  if (cat) {
+    Object.assign(cat, { name, parentId });
+  } else {
+    const siblings = childrenOf(parentId, S.settingsType, true);
+    cat = { id: uid(), name, type: S.settingsType, parentId, order: siblings.length, archived: false };
+    S.categories.push(cat);
+  }
+  if (parentId) cat.type = catById(parentId).type;
+  await DB.put('categories', cat);
+  closeModal(); render();
+}
+
+function payEditForm(p) {
+  const used = p && S.transactions.some(t => t.paymentId === p.id);
+  openModal(`
+    <h3>${p ? 'Ödeme türünü düzenle' : 'Yeni ödeme türü'}</h3>
+    <label>Ad <input id="mName" value="${esc(p?.name || '')}"></label>
+    <button class="primary" data-act="paySave" data-id="${p?.id || ''}">Kaydet</button>
+    ${p ? `<button class="ghost wide" data-act="payArchive" data-id="${p.id}">${p.archived ? 'Tekrar göster' : 'Gizle (eski kayıtlar korunur)'}</button>
+      ${!used ? `<button class="danger wide" data-act="payDelete" data-id="${p.id}">Sil</button>` : ''}` : ''}
+    <button class="ghost wide" data-act="close">Kapat</button>`);
+  setTimeout(() => $('#mName')?.focus(), 50);
+}
+
+async function paySave(id) {
+  const name = $('#mName').value.trim();
+  if (!name) return toast('Ad gir');
+  let p = id ? payById(id) : null;
+  if (p) p.name = name;
+  else { p = { id: uid(), name, order: S.payments.length, archived: false }; S.payments.push(p); }
+  await DB.put('payments', p);
+  closeModal(); render();
+}
+
+// ---------------------------------------------------------------------
+// 8) EXCEL / YEDEK DIŞA AKTARMA
+// ---------------------------------------------------------------------
+let _xlsxLoading = null;
+function loadXLSX() {
+  if (window.XLSX) return Promise.resolve();
+  return _xlsxLoading ||= new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = 'vendor/xlsx.full.min.js';
+    s.onload = res; s.onerror = rej;
+    document.head.appendChild(s);
+  });
+}
+
+// iPhone'da paylaşım menüsünü açar: AirDrop, Mail, WhatsApp, "Dosyalar'a kaydet" vb.
+async function shareFile(blob, filename) {
+  const file = new File([blob], filename, { type: blob.type });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: filename }); return true; }
+    catch (e) { if (e.name === 'AbortError') return false; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  return true;
+}
+
+function sheetFrom(rows, widths, moneyCols = [], dateCols = []) {
+  const ws = XLSX.utils.aoa_to_sheet(rows, { cellDates: true });
+  const range = XLSX.utils.decode_range(ws['!ref']);
+  for (let r = 1; r <= range.e.r; r++) {
+    moneyCols.forEach(c => { const cell = ws[XLSX.utils.encode_cell({ r, c })]; if (cell && cell.t === 'n') cell.z = '#,##0.00'; });
+    dateCols.forEach(c => { const cell = ws[XLSX.utils.encode_cell({ r, c })]; if (cell) cell.z = 'dd.mm.yyyy'; });
+  }
+  ws['!cols'] = widths.map(w => ({ wch: w }));
+  ws['!autofilter'] = { ref: ws['!ref'] };
+  return ws;
+}
+
+function buildWorkbook(list) {
+  const wb = XLSX.utils.book_new();
+  const sorted = [...list].sort((a, b) => a.date.localeCompare(b.date));
+
+  // 1) İşlemler — her satır bir kayıt
+  const maxExtra = Math.max(0, ...sorted.map(t => t.categoryIds.length - 1));
+  const head = ['Tarih', 'Ay', 'Tür', 'Tutar', 'İşaretli Tutar', 'Ödeme Türü', 'Ana Kategori', 'Kategori (tam yol)'];
+  for (let i = 0; i < maxExtra; i++) head.push(`Ek Kategori ${i + 1}`);
+  head.push('Not', 'Kaynak');
+  const rows = [head, ...sorted.map(t => {
+    const [first, ...rest] = t.categoryIds;
+    const r = [new Date(t.date + 'T12:00:00'), t.date.slice(0, 7), t.type === 'gider' ? 'Gider' : 'Gelir',
+      t.amount, t.type === 'gider' ? -t.amount : t.amount, payById(t.paymentId)?.name || '',
+      first ? rootOf(first)?.name || '' : '', first ? catPath(first) : ''];
+    for (let i = 0; i < maxExtra; i++) r.push(rest[i] ? catPath(rest[i]) : '');
+    r.push(t.note || '', t.source || '');
+    return r;
+  })];
+  XLSX.utils.book_append_sheet(wb, sheetFrom(rows, [11, 9, 7, 12, 13, 22, 16, 30, ...Array(maxExtra).fill(24), 30, 9], [3, 4], [0]), 'İşlemler');
+
+  // 2) Aylık özet
+  const months = [...new Set(sorted.map(t => t.date.slice(0, 7)))].sort();
+  const mrows = [['Ay', 'Gelir', 'Gider', 'Net'],
+    ...months.map(m => { const x = totals(sorted.filter(t => t.date.startsWith(m))); return [monthLabel(m), x.gelir, x.gider, x.net]; })];
+  XLSX.utils.book_append_sheet(wb, sheetFrom(mrows, [16, 14, 14, 14], [1, 2, 3]), 'Aylık Özet');
+
+  // 3) Kategori × Ay gider tablosu (grafik çizmek için hazır)
+  const pivot = (keyFn, title) => {
+    const gider = sorted.filter(t => t.type === 'gider');
+    const keys = groupSum(gider, keyFn).map(x => x[0]);
+    const prow = [[title, ...months.map(monthLabel), 'Toplam'],
+      ...keys.map(k => {
+        const vals = months.map(m => gider.filter(t => t.date.startsWith(m) && keyFn(t) === k).reduce((s, t) => s + t.amount, 0));
+        return [k, ...vals, vals.reduce((a, b) => a + b, 0)];
+      })];
+    return sheetFrom(prow, [30, ...months.map(() => 14), 14], Array.from({ length: months.length + 1 }, (_, i) => i + 1));
+  };
+  XLSX.utils.book_append_sheet(wb, pivot(t => t.categoryIds[0] ? rootOf(t.categoryIds[0])?.name || '?' : 'Kategorisiz', 'Ana Kategori'), 'Kategori Özeti');
+  XLSX.utils.book_append_sheet(wb, pivot(t => t.categoryIds[0] ? catPath(t.categoryIds[0]) : 'Kategorisiz', 'Kategori'), 'Alt Kategori Özeti');
+  XLSX.utils.book_append_sheet(wb, pivot(t => payById(t.paymentId)?.name || '?', 'Ödeme Türü'), 'Ödeme Türü Özeti');
+  return wb;
+}
+
+async function exportExcel(list, name) {
+  if (!list.length) return toast('Aktarılacak kayıt yok');
+  if (!window.XLSX) { toast('Hazırlanıyor, tekrar dokun'); loadXLSX(); return; }
+  const wb = buildWorkbook(list);
+  const buf = XLSX.write(wb, { bookType: 'xlsx', type: 'array', compression: true });
+  const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  await shareFile(blob, `cuzdan-${name}.xlsx`);
+}
+
+async function backup() {
+  const data = {
+    app: 'cuzdan', version: 1, exportedAt: new Date().toISOString(),
+    transactions: S.transactions, categories: S.categories, payments: S.payments, meta: S.meta,
+  };
+  const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
+  const ok = await shareFile(blob, `cuzdan-yedek-${todayISO()}.json`);
+  if (ok) { S.meta.lastBackupAt = new Date().toISOString(); await saveMeta(); render(); }
+}
+
+async function restore(file) {
+  try {
+    const data = JSON.parse(await file.text());
+    if (data.app !== 'cuzdan' || !Array.isArray(data.transactions)) throw new Error('format');
+    if (!confirm(`${data.transactions.length} kayıt içeren yedek yüklenecek.\nTelefondaki mevcut verilerin YERİNE geçecek. Devam?`)) return;
+    await DB.replaceAll('transactions', data.transactions);
+    await DB.replaceAll('categories', data.categories || []);
+    await DB.replaceAll('payments', data.payments || []);
+    await DB.replaceAll('meta', [{ id: 'meta', ...(data.meta || {}) }]);
+    await loadAll();
+    S.draft = null;
+    toast('Yedek yüklendi');
+    render();
+  } catch (e) {
+    alert('Bu dosya okunamadı. Cüzdan yedek dosyası (.json) seçtiğinden emin ol.');
+  }
+}
+
+// ---------------------------------------------------------------------
+// OLAYLAR (tüm tıklamalar tek yerden yönetilir)
+// ---------------------------------------------------------------------
+const actions = {
+  type: (el) => { readDraftInputs(); S.draft.type = el.dataset.v; S.draft.categoryIds = []; S.draft.expanded = null; render(); },
+  pay: (el) => { readDraftInputs(); S.draft.paymentId = el.dataset.id; render(); },
+  cat: (el) => { readDraftInputs(); toggleCategory(el.dataset.id); render(); },
+  unsel: (el) => { readDraftInputs(); S.draft.categoryIds = S.draft.categoryIds.filter(x => x !== el.dataset.id); render(); },
+  save: () => saveDraft(),
+  cancelEdit: () => { S.draft = newDraft(); go('list'); },
+  delete: () => deleteTransaction(S.draft.id),
+  edit: (el) => editTransaction(el.dataset.id),
+  month: (el) => { S.month = shiftMonth(S.month, +el.dataset.d); render(); },
+  goBackup: () => go('settings'),
+  setType: (el) => { S.settingsType = el.dataset.v; render(); },
+  catAdd: (el) => catEditForm(null, el.dataset.id),
+  catEdit: (el) => catEditForm(catById(el.dataset.id)),
+  catSave: (el) => catSave(el.dataset.id),
+  catArchive: async (el) => { const c = catById(el.dataset.id); c.archived = !c.archived; await DB.put('categories', c); closeModal(); render(); },
+  catDelete: async (el) => { await DB.del('categories', el.dataset.id); S.categories = S.categories.filter(c => c.id !== el.dataset.id); closeModal(); render(); },
+  payAdd: () => payEditForm(null),
+  payEdit: (el) => payEditForm(payById(el.dataset.id)),
+  paySave: (el) => paySave(el.dataset.id),
+  payArchive: async (el) => { const p = payById(el.dataset.id); p.archived = !p.archived; await DB.put('payments', p); closeModal(); render(); },
+  payDelete: async (el) => { await DB.del('payments', el.dataset.id); S.payments = S.payments.filter(p => p.id !== el.dataset.id); closeModal(); render(); },
+  close: () => closeModal(),
+  exportMonth: () => exportExcel(txOfMonth(S.month), S.month),
+  exportAll: () => exportExcel(S.transactions, `tum-${todayISO()}`),
+  backup: () => backup(),
+};
+
+document.addEventListener('click', (e) => {
+  const tab = e.target.closest('[data-tab]');
+  if (tab) { readDraftInputs(); return go(tab.dataset.tab); }
+  if (e.target.id === 'modal') return closeModal();
+  const el = e.target.closest('[data-act]');
+  if (el && actions[el.dataset.act]) actions[el.dataset.act](el);
+});
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'restoreFile' && e.target.files[0]) restore(e.target.files[0]);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && S.tab === 'add' && (e.target.id === 'amount' || e.target.id === 'note')) { e.preventDefault(); saveDraft(); }
+});
+
+// ---------------------------------------------------------------------
+// BAŞLANGIÇ
+// ---------------------------------------------------------------------
+(async function init() {
+  await openDB();
+  await loadAll();
+  if (!S.categories.length && !S.payments.length) { await seedDefaults(); await loadAll(); }
+  if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+  render();
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+})();
