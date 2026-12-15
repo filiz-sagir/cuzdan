@@ -31,7 +31,7 @@ Sık yapılacak değişiklikler:
   sayıldığı için ödemeyi de gider saymak aynı parayı iki kez saymak olurdu.)
 - **Hesap** (ödeme türü): tür (nakit / banka / kredi kartı) ve başlangıç bakiyesi.
   Bakiye = başlangıç + gelirler − giderler ± transferler. Kartta eksi bakiye = borç.
-- **Fiş okutma:** Ekle › "Fiş okut". Fotoğraf telefonda yazıya çevrilir; tutar (önce TOPLAM satırı,
+- **Fiş okutma:** Ekle › tutar kutusundaki tarama simgesi. Fotoğraf telefonda yazıya çevrilir; tutar (önce TOPLAM satırı,
   yoksa en büyük * tutar), tarih ve firma adı ("Ekstre açıklaması"na) forma aktarılır, sonra fotoğraf atılır — hiçbir yerde
   saklanmaz, hiçbir yere gönderilmez. Firma adı daha önce bir kategoriyle kaydedildiyse kategori de önerilir.
   Okuma kuralları: `receipt.js` › `parseReceipt`.
