@@ -9,11 +9,13 @@ iPhone'da ana ekrana eklenen bir web uygulaması (PWA). **Veriler yalnızca tele
 | `index.html` | Sayfa iskeleti, alt sekmeler |
 | `style.css` | Görünüm; renkler en üstteki `:root` içinde |
 | `js/app.js` | Uygulamanın tamamı (bölümler dosyanın başında listeli) |
-| `js/photos.js` | Fiş fotoğrafı ekleme (telefonda saklanır) |
+| `js/receipt.js` | Fiş okutma: fotoğraftan tutar/tarih/firma (telefonda, fotoğraf saklanmaz) |
+| `js/photos.js` | Önceki sürümde kayıtlara eklenmiş fotoğrafları gösterir (yeni fotoğraf saklanmaz) |
 | `js/import.js` | Kredi kartı ekstresi okuma, eşleştirme ve onay ekranı |
 | `js/db.js` | Telefondaki veritabanı (IndexedDB) |
 | `sw.js` | Çevrimdışı çalışma |
 | `vendor/xlsx.full.min.js` | Excel dosyası üreten kütüphane (SheetJS) |
+| `vendor/tesseract/` | Telefonda yazı tanıma (Tesseract.js + Türkçe dil verisi) |
 | `vendor/pdfjs/` | PDF'i telefonda metne çeviren kütüphane (pdf.js) |
 
 Sık yapılacak değişiklikler:
@@ -29,7 +31,10 @@ Sık yapılacak değişiklikler:
   sayıldığı için ödemeyi de gider saymak aynı parayı iki kez saymak olurdu.)
 - **Hesap** (ödeme türü): tür (nakit / banka / kredi kartı) ve başlangıç bakiyesi.
   Bakiye = başlangıç + gelirler − giderler ± transferler. Kartta eksi bakiye = borç.
-- **Fotoğraf:** kayıt `photoIds` tutar, resimler `photos` deposundadır. Yedeğe dahildir.
+- **Fiş okutma:** Ekle › "Fiş okut". Fotoğraf telefonda yazıya çevrilir; tutar (önce TOPLAM satırı,
+  yoksa en büyük * tutar), tarih ve firma adı forma aktarılır, sonra fotoğraf atılır — hiçbir yerde
+  saklanmaz, hiçbir yere gönderilmez. Firma adı daha önce bir kategoriyle kaydedildiyse kategori de önerilir.
+  Okuma kuralları: `receipt.js` › `parseReceipt`.
 - **Kayıt**: tarih, tür (gider/gelir), tutar, ödeme türü, kategoriler (birden fazla), kişiler (birden fazla),
   notum, ekstre açıklaması (bankanın gösterdiği firma adı), kaynak
 - **Kişi**: harcamanın kimin için yapıldığı; kategoriden bağımsız ("Kişisel bakım" + "Filiz").

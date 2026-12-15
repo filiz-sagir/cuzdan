@@ -1,38 +1,16 @@
 // =====================================================================
-//  photos.js — Fiş / fotoğraf ekleme
-//  Fotoğraflar küçültülüp (en fazla 1600 px, JPEG) sadece telefonda, 'photos' deposunda tutulur.
-//  Kayıt yalnızca fotoğrafın kimliğini (photoIds) saklar.
-//  Hiçbir kayda bağlı olmayan fotoğraflar uygulama açılışında silinir.
+//  photos.js — Bir önceki sürümde kayıtlara eklenmiş fotoğraflar
+//  Artık yeni fotoğraf saklanmıyor (fişler receipt.js ile okunup atılıyor).
+//  Eski fotoğraflar görüntülenip kaldırılabilir; hiçbir kayda bağlı olmayanlar açılışta silinir.
 // =====================================================================
 'use strict';
 
-const PHOTO_MAX = 1600;     // uzun kenar (px)
-const PHOTO_QUALITY = 0.75; // JPEG kalitesi
 const _photoUrls = {};      // id → ekranda göstermek için geçici adres
 
-async function compressImage(file) {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
-    const s = Math.min(1, PHOTO_MAX / Math.max(img.naturalWidth, img.naturalHeight));
-    const c = document.createElement('canvas');
-    c.width = Math.round(img.naturalWidth * s);
-    c.height = Math.round(img.naturalHeight * s);
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-    return await new Promise(res => c.toBlob(b => res(b || file), 'image/jpeg', PHOTO_QUALITY));
-  } catch (e) {
-    return file; // okunamazsa olduğu gibi sakla
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-
-// Ekle ekranındaki küçük resimler + "fotoğraf ekle" düğmesi
+// Kayda bağlı fotoğrafların küçük resimleri (yeni fotoğraf eklenmez; fişler saklanmıyor)
 function photoPicker(ids) {
   return `<div class="thumbs">
     ${ids.map(id => `<img class="thumb" data-photo="${id}" data-act="photoView" data-id="${id}" alt="Fiş">`).join('')}
-    <label class="thumbadd" title="Fotoğraf çek / seç">📷<span>Ekle</span>
-      <input type="file" id="photoFile" accept="image/*" hidden></label>
   </div>`;
 }
 
@@ -47,16 +25,6 @@ async function hydratePhotos() {
     }
     img.src = _photoUrls[id];
   }
-}
-
-async function addPhoto(file) {
-  readDraftInputs();
-  toast('Fotoğraf ekleniyor…');
-  const blob = await compressImage(file);
-  const id = uid();
-  await DB.put('photos', { id, blob, createdAt: new Date().toISOString() });
-  S.draft.photoIds.push(id);
-  render();
 }
 
 function viewPhoto(id) {
@@ -96,7 +64,4 @@ Object.assign(actions, {
     S.draft.photoIds = S.draft.photoIds.filter(x => x !== el.dataset.id);
     closeModal(); render();
   },
-});
-document.addEventListener('change', (e) => {
-  if (e.target.id === 'photoFile' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; addPhoto(f); }
 });

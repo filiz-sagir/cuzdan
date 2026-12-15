@@ -5,7 +5,7 @@
 //   2) Varsayılan veriler   6) Ekranlar: Rapor (+ hesap bakiyeleri)
 //   3) Durum ve kategori    7) Ekranlar: Ayarlar (kategori, hesap, kişi, veri)
 //   4) Ekranlar: Ekle       8) Excel / yedek dışa aktarma
-//  Diğer dosyalar: photos.js (fiş fotoğrafları), import.js (ekstre)
+//  Diğer dosyalar: receipt.js (fiş okutma), photos.js (eski sürümde eklenen fotoğraflar), import.js (ekstre)
 //
 //  Kayıt türleri: 'gider', 'gelir', 'transfer'
 //  Transfer: paymentId (nereden) → toId (nereye). Gelir/gider toplamlarına girmez,
@@ -305,9 +305,10 @@ function viewAdd() {
     </div>
     <input id="amount" class="amount ${d.type}" inputmode="decimal" autocomplete="off"
       placeholder="0,00 ₺" value="${esc(d.amount)}">
+    ${d.type !== 'transfer' ? `<label class="ghost wide filebtn">🧾 Fiş okut <small class="muted">(fotoğraf saklanmaz)</small>
+      <input type="file" id="receiptFile" accept="image/*" hidden></label>` : ''}
     ${body}
-    <h3>Fiş / fotoğraf <small>(isteğe bağlı)</small></h3>
-    ${photoPicker(d.photoIds)}
+    ${d.photoIds.length ? `<h3>Eski sürümde eklenmiş fotoğraf</h3>${photoPicker(d.photoIds)}` : ''}
 
     <details open>
       <summary>Tarih ve notlar</summary>
@@ -381,6 +382,7 @@ async function saveDraft() {
   if (existing) Object.assign(existing, t); else S.transactions.push(t);
   S.meta.lastPaymentId = d.paymentId;
   learnRule(t);
+  if (d.receiptMerchant) learnRule({ ...t, bankNote: d.receiptMerchant }); // fişteki firma adı → kategori
   await saveMeta();
   toast(existing ? 'Güncellendi' : `Kaydedildi: ${money(amount)}`);
   S.draft = newDraft({ type: d.type, paymentId: d.paymentId });

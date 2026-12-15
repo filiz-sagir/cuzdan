@@ -152,3 +152,6 @@ label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
 .thumbadd { width: 72px; height: 72px; margin: 0; border: 1px dashed var(--muted); border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 24px; color: var(--muted); }
 .thumbadd span { font-size: 11px; }
 .photofull { width: 100%; border-radius: 10px; background: var(--chip); }
+ul.filled { padding-left: 20px; margin: 0 0 10px; }
+ul.filled li { margin: 4px 0; }
+.ocrtext { white-space: pre-wrap; font-size: 12px; max-height: 240px; overflow: auto; background: var(--card); padding: 8px; border-radius: 8px; }
