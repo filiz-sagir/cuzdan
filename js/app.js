@@ -128,6 +128,16 @@ function descendantIds(id) {
   return out;
 }
 // Kaydın ekstreyle ilişkisi (Excel'de "Durum" sütunu)
+// Kaydın nereden geldiğini gösteren küçük işaretler (listede ve formda)
+//  🧾 fişten okundu · ✓ ekstreyle doğrulandı · E ekstreden eklendi
+function sourceBadges(t) {
+  let h = '';
+  if (t.fromReceipt) h += '<span class="badge receipt" title="Fişten okundu">🧾</span>';
+  if (t.stmt) h += t.source === 'ekstre'
+    ? '<span class="badge stmtnew" title="Ekstreden eklendi">E</span>'
+    : '<span class="badge" title="Ekstre ile doğrulandı">✓</span>';
+  return h;
+}
 const statusOf = (t) => t.stmt ? (t.source === 'ekstre' ? 'Ekstreden eklendi' : 'Ekstre ile doğrulandı') : 'Elle girildi';
 
 // Firma adını karşılaştırılabilir hale getirir: "TRENDYOL.COM  ISTANBUL TR" → "TRENDYOL COM"
@@ -298,6 +308,8 @@ function viewAdd() {
   const backupWarn = backupReminder();
   return `
   <section class="add">
+    ${d.id || d.fromReceipt ? `<p class="muted srcline">${sourceBadges({ ...(S.transactions.find(t => t.id === d.id) || {}), fromReceipt: d.fromReceipt })}
+      ${d.fromReceipt ? 'Fişten okundu' : ''} ${d.id && S.transactions.find(t => t.id === d.id)?.stmt ? '· ' + statusOf(S.transactions.find(t => t.id === d.id)) : ''}</p>` : ''}
     ${backupWarn}
     <div class="seg">
       <button class="${d.type === 'gider' ? 'on gider' : ''}" data-act="type" data-v="gider">Gider</button>
@@ -375,6 +387,7 @@ async function saveDraft() {
     note: (d.note || '').trim(),
     bankNote: (d.bankNote || '').trim(),
     source: existing?.source || 'manuel',
+    fromReceipt: d.fromReceipt || existing?.fromReceipt || undefined,
     stmt: existing?.stmt,
     createdAt: existing?.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
@@ -406,7 +419,7 @@ function editTransaction(id) {
     id: t.id, type: t.type, amount: String(t.amount).replace('.', ','), paymentId: t.paymentId, toId: t.toId || null,
     photoIds: [...(t.photoIds || [])],
     categoryIds: [...t.categoryIds], personIds: [...(t.personIds || [])], expanded: t.categoryIds[0] || null,
-    date: t.date, note: t.note || '', bankNote: t.bankNote || '',
+    date: t.date, note: t.note || '', bankNote: t.bankNote || '', fromReceipt: t.fromReceipt,
   };
   go('add');
 }
@@ -446,7 +459,8 @@ function applyFilters(list) {
     if (catSet && !t.categoryIds.some(id => catSet.has(id))) return false;
     if (f.personId === 'none' && (t.type === 'transfer' || t.personIds.length)) return false;
     if (f.personId && f.personId !== 'none' && !t.personIds.includes(f.personId)) return false;
-    if (f.status && statusOf(t) !== f.status) return false;
+    if (f.status === 'Fişten okundu') { if (!t.fromReceipt) return false; }
+    else if (f.status && statusOf(t) !== f.status) return false;
     if (q) {
       const hay = [txTitle(t), t.note, t.bankNote, personNames(t), payById(t.paymentId)?.name,
         String(t.amount).replace('.', ','), money(t.amount)].join(' ').toLocaleLowerCase('tr-TR');
@@ -457,7 +471,7 @@ function applyFilters(list) {
 }
 const filteredList = () => applyFilters(S.filter.allMonths ? S.transactions : txOfMonth(S.month))
   .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
-const STATUSES = ['Elle girildi', 'Ekstre ile doğrulandı', 'Ekstreden eklendi'];
+const STATUSES = ['Elle girildi', 'Ekstre ile doğrulandı', 'Ekstreden eklendi', 'Fişten okundu'];
 
 function filterPills() {
   const f = S.filter, out = [];
@@ -497,7 +511,7 @@ function listBody() {
     ${byDay[day].map(t => `
       <button class="tx" data-act="edit" data-id="${t.id}">
         <div class="txmain">
-          <div class="txcat">${t.stmt ? '<span class="badge" title="' + statusOf(t) + '">✓</span>' : ''}${t.photoIds?.length ? '📎 ' : ''}${esc(txTitle(t))}</div>
+          <div class="txcat">${sourceBadges(t)}${t.photoIds?.length ? '📎 ' : ''}${esc(txTitle(t))}</div>
           <div class="txsub">${esc([t.type === 'transfer' ? 'Transfer' : payById(t.paymentId)?.name, personNames(t), t.note, t.bankNote].filter(Boolean).join(' · '))}</div>
         </div>
         <div class="txamt ${t.type}">${t.type === 'transfer' ? '⇄ ' : signed(t) < 0 ? '−' : '+'}${money(Math.abs(t.amount))}</div>
@@ -511,6 +525,8 @@ function listBody() {
       <div><small>Net</small><b>${money(tot.net)}</b></div>
     </div>
     <p class="muted count">${list.length} kayıt${filtered ? ' (filtreli)' : ''}</p>
+    ${list.some(t => t.fromReceipt || t.stmt) ? `<p class="muted legend">
+      <span class="nw"><span class="badge receipt">🧾</span>fişten okundu</span> <span class="nw"><span class="badge">✓</span>ekstreyle doğrulandı</span> <span class="nw"><span class="badge stmtnew">E</span>ekstreden eklendi</span></p>` : ''}
     ${days || `<p class="empty">${filtered ? 'Filtreye uyan kayıt yok.' : 'Bu ay kayıt yok.'}</p>`}
     ${list.length ? `<button class="ghost wide" data-act="exportList">Bu listeyi Excel olarak gönder</button>` : ''}`;
 }
@@ -734,8 +750,8 @@ function payEditForm(p) {
     <h3>${p ? 'Hesabı düzenle' : 'Yeni hesap'}</h3>
     <label>Ad <input id="mName" value="${esc(p?.name || '')}"></label>
     <label>Tür <select id="mKind">${Object.entries(KIND_LABEL).map(([k, v]) => `<option value="${k}" ${k === kind ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-    <label>Kartın son 4 hanesi <small>(kredi kartıysa; sanal kartlar dahil, virgülle ayır)</small>
-      <input id="mCards" inputmode="numeric" value="${esc((p?.cardLast4 || []).join(', '))}" placeholder="örn. 1234, 5678"></label>
+    <label>Kartın son 4 hanesi <small>(kredi kartıysa; sanal kartlar dahil — virgülle ya da yan yana yaz)</small>
+      <input id="mCards" inputmode="decimal" value="${esc((p?.cardLast4 || []).join(', '))}" placeholder="örn. 1234, 5678"></label>
     <label>Başlangıç bakiyesi <input id="mOpening" inputmode="decimal" value="${opening ? String(opening).replace('.', ',') : ''}" placeholder="0,00"></label>
     <p class="muted">Uygulamaya ilk kaydı girmeden önceki durum. Banka/nakitte o anki parayı,
       kredi kartında o anki <b>borcu</b> yaz (örn. 75.462,68). Bakiye buna göre hesaplanır.</p>
@@ -809,7 +825,7 @@ function buildWorkbook(list) {
   const maxExtra = Math.max(0, ...sorted.map(t => t.categoryIds.length - 1));
   const head = ['Tarih', 'Ay', 'Tür', 'Tutar', 'İşaretli Tutar', 'Hesap / Ödeme Türü', 'Hedef Hesap (transfer)', 'Ana Kategori', 'Kategori (tam yol)'];
   for (let i = 0; i < maxExtra; i++) head.push(`Ek Kategori ${i + 1}`);
-  head.push('Kişiler', 'Notum', 'Ekstre Açıklaması', 'Durum', 'Fiş');
+  head.push('Kişiler', 'Notum', 'Ekstre Açıklaması', 'Durum', 'Fişten Okundu');
   const rows = [head, ...sorted.map(t => {
     const [first, ...rest] = t.categoryIds;
     // Transferin işaretli tutarı 0: gelir/gider toplamını değiştirmez
@@ -817,10 +833,10 @@ function buildWorkbook(list) {
       t.amount, t.type === 'transfer' ? 0 : signed(t), payById(t.paymentId)?.name || '', payById(t.toId)?.name || '',
       first ? rootOf(first)?.name || '' : '', first ? catPath(first) : ''];
     for (let i = 0; i < maxExtra; i++) r.push(rest[i] ? catPath(rest[i]) : '');
-    r.push(personNames(t), t.note || '', t.bankNote || '', statusOf(t), t.photoIds?.length ? 'Var' : '');
+    r.push(personNames(t), t.note || '', t.bankNote || '', statusOf(t), t.fromReceipt ? 'Evet' : '');
     return r;
   })];
-  XLSX.utils.book_append_sheet(wb, sheetFrom(rows, [11, 9, 9, 12, 13, 22, 22, 16, 30, ...Array(maxExtra).fill(24), 18, 30, 30, 20, 6], [3, 4], [0]), 'İşlemler');
+  XLSX.utils.book_append_sheet(wb, sheetFrom(rows, [11, 9, 9, 12, 13, 22, 22, 16, 30, ...Array(maxExtra).fill(24), 18, 30, 30, 20, 13], [3, 4], [0]), 'İşlemler');
 
   // 2) Aylık özet
   const months = [...new Set(sorted.map(t => t.date.slice(0, 7)))].sort();

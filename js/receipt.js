@@ -222,6 +222,7 @@ async function scanReceipt(file) {
 
   // Forma aktar (sadece bulunanlar; mevcut seçimlerin üzerine yazılmaz)
   const d = S.draft, filled = [];
+  d.fromReceipt = true; // kayıt listesinde 🧾 işareti
   if (d.type === 'transfer') d.type = 'gider';
   if (r.amount) { d.amount = r.amount.toFixed(2).replace('.', ','); filled.push(`Tutar: ${money(r.amount)} (${r.how})`); }
   if (r.date) { d.date = r.date; filled.push(`Tarih: ${r.date.split('-').reverse().join('.')}`); }
