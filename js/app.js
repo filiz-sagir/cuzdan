@@ -341,7 +341,7 @@ function viewAdd() {
       <label>Ekstre Açıklaması <input id="bankNote" type="text" value="${esc(d.bankNote)}"></label>
     </details>
 
-    <button class="primary" data-act="save">${d.id ? 'Güncelle' : 'Kaydet'}</button>
+    <button class="primary" data-type="${d.type}" data-act="save">${d.id ? 'Güncelle' : 'Kaydet'}</button>
     ${d.id ? `<div class="row2">
       <button class="ghost" data-act="cancelEdit">Vazgeç</button>
       <button class="danger" data-act="delete">Sil</button></div>` : ''}
@@ -520,7 +520,7 @@ function listBody() {
   const days = Object.keys(byDay).map(day => `
     <h4 class="day">${dayLabel(day)}</h4>
     ${byDay[day].map(t => `
-      <button class="tx" data-act="edit" data-id="${t.id}">
+      <button class="tx" data-type="${t.type}" data-act="edit" data-id="${t.id}">
         <div class="txmain">
           <div class="txcat">${sourceBadges(t)}${t.photoIds?.length ? '📎 ' : ''}${esc(txTitle(t))}</div>
           <div class="txsub">${esc([t.type === 'transfer' ? 'Transfer' : payById(t.paymentId)?.name, personNames(t), t.note, t.bankNote].filter(Boolean).join(' · '))}</div>

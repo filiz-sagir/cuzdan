@@ -1,12 +1,12 @@
 /* ===== Renkler (buradan kolayca değiştirilebilir) ===== */
 :root {
   --bg: #f4f5f7; --card: #ffffff; --text: #1c1f24; --muted: #6b7280; --line: #e3e5e9;
-  --accent: #0f766e; --gider: #c2410c; --gelir: #15803d; --pay: #4f46e5;
+  --accent: #0f766e; --gider: #dc2626; --gelir: #15803d; --transfer: #2563eb; --pay: #7c3aed;
   --chip: #eceef1; --radius: 12px;
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #111317; --card: #1b1e24; --text: #eceef1; --muted: #9aa1ab; --line: #2a2e36;
-    --accent: #2dd4bf; --gider: #fb923c; --gelir: #4ade80; --pay: #a5b4fc; --chip: #262a32; }
+    --accent: #2dd4bf; --gider: #f87171; --gelir: #4ade80; --transfer: #60a5fa; --pay: #c4b5fd; --chip: #262a32; }
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -139,8 +139,8 @@ label input, label select { display: block; width: 100%; margin-top: 4px; paddin
 .sticky { position: sticky; bottom: calc(env(safe-area-inset-bottom) + 64px); }
 
 /* ----- Transfer, filtre, fotoğraf ----- */
-.seg button.on.transfer { color: var(--pay); }
-.amount.transfer, .txamt.transfer { color: var(--pay); }
+.seg button.on.transfer { color: var(--transfer); }
+.amount.transfer, .txamt.transfer { color: var(--transfer); }
 .searchrow { display: flex; gap: 8px; margin-bottom: 10px; }
 .searchrow input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); color: var(--text); font-size: 16px; }
 .searchrow .ghost { white-space: nowrap; }
@@ -194,3 +194,12 @@ label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
 input[type=date] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; min-height: 44px; }
 input[type=date]::-webkit-date-and-time-value { text-align: left; }
 a { color: var(--accent); }
+
+/* ----- Tür renkleri: gider kırmızı, gelir yeşil, transfer mavi ----- */
+.tx[data-type] { box-shadow: inset 4px 0 0 var(--tc); }
+[data-type=gider] { --tc: var(--gider); } [data-type=gelir] { --tc: var(--gelir); } [data-type=transfer] { --tc: var(--transfer); }
+.primary[data-type] { background: var(--tc); color: #fff; }
+.amountrow:has(.amount.gider) .amount { border-color: color-mix(in srgb, var(--gider) 45%, transparent); }
+.amountrow:has(.amount.gelir) .amount { border-color: color-mix(in srgb, var(--gelir) 45%, transparent); }
+.amountrow:has(.amount.transfer) .amount { border-color: color-mix(in srgb, var(--transfer) 45%, transparent); }
+@media (prefers-color-scheme: dark) { .primary[data-type] { color: #111317; } }
