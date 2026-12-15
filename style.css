@@ -203,3 +203,15 @@ a { color: var(--accent); }
 .amountrow:has(.amount.gelir) .amount { border-color: color-mix(in srgb, var(--gelir) 45%, transparent); }
 .amountrow:has(.amount.transfer) .amount { border-color: color-mix(in srgb, var(--transfer) 45%, transparent); }
 @media (prefers-color-scheme: dark) { .primary[data-type] { color: #111317; } }
+
+/* ----- İade: eksi gider olarak saklanır, turkuaz görünür ----- */
+:root { --iade: #0d9488; }
+@media (prefers-color-scheme: dark) { :root { --iade: #2dd4bf; } }
+[data-type=iade] { --tc: var(--iade); }
+.txamt.iade, .amount.iade { color: var(--iade); }
+.refundbtn { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); width: 50px; height: 50px; z-index: 1;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 12px;
+  color: var(--muted); font-size: 20px; line-height: 1; }
+.refundbtn span { font-size: 10px; margin-top: 3px; }
+.refundbtn.on { background: var(--iade); color: #fff; }
+.amountrow:has(.amount.iade) .amount { border-color: color-mix(in srgb, var(--iade) 45%, transparent); }

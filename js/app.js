@@ -325,7 +325,8 @@ function viewAdd() {
       <button class="${d.type === 'transfer' ? 'on transfer' : ''}" data-act="type" data-v="transfer">Transfer</button>
     </div>
     <div class="amountrow">
-      <input id="amount" class="amount ${d.type}" inputmode="decimal" autocomplete="off"
+      ${d.type === 'gider' ? `<button class="refundbtn ${d.refund ? 'on' : ''}" data-act="refund" title="İade">↩<span>İade</span></button>` : ''}
+      <input id="amount" class="amount ${d.type}${d.type === 'gider' && d.refund ? ' iade' : ''}" inputmode="decimal" autocomplete="off"
         placeholder="0,00 ₺" value="${esc(d.amount)}">
       ${d.type !== 'transfer' ? `<label class="scanbtn" title="Fiş Okut">${SCAN_ICON}
         <input type="file" id="receiptFile" accept="image/*" hidden></label>` : ''}
@@ -379,8 +380,10 @@ function toggleCategory(id) {
 async function saveDraft() {
   const d = S.draft;
   readDraftInputs();
-  const amount = parseAmount(d.amount);
-  if (!amount) { toast('Tutar gir'); $('#amount')?.focus(); return; } // eksi tutar = iade
+  let amount = parseAmount(d.amount);
+  if (!amount) { toast('Tutar gir'); $('#amount')?.focus(); return; }
+  // İade: giderin eksisi olarak saklanır, o kategorinin giderini azaltır (eksi yazmak da iade sayılır)
+  if (d.type === 'gider') amount = (d.refund || amount < 0) ? -Math.abs(amount) : Math.abs(amount);
   const isTransfer = d.type === 'transfer';
   if (isTransfer && (!d.toId || d.toId === d.paymentId)) { toast('Nereye gideceğini seç'); return; }
   if (isTransfer && amount < 0) { toast('Transfer tutarı eksi olamaz'); return; }
@@ -409,7 +412,7 @@ async function saveDraft() {
   learnRule(t);
   if (d.receiptMerchant) learnRule({ ...t, bankNote: d.receiptMerchant }); // fişteki firma adı → kategori
   await saveMeta();
-  toast(existing ? 'Güncellendi' : `Kaydedildi: ${money(amount)}`);
+  toast(existing ? 'Güncellendi' : `${isRefund(t) ? 'İade ' : ''}Kaydedildi: ${money(Math.abs(amount))}`);
   S.draft = newDraft({ type: d.type, paymentId: d.paymentId });
   if (existing) { S.month = t.date.slice(0, 7); go('list'); } else render();
 }
@@ -427,7 +430,7 @@ function editTransaction(id) {
   const t = S.transactions.find(x => x.id === id);
   if (!t) return;
   S.draft = {
-    id: t.id, type: t.type, amount: amountText(t.amount), paymentId: t.paymentId, toId: t.toId || null,
+    id: t.id, type: t.type, amount: amountText(Math.abs(t.amount)), refund: t.type === 'gider' && t.amount < 0, paymentId: t.paymentId, toId: t.toId || null,
     photoIds: [...(t.photoIds || [])],
     categoryIds: [...t.categoryIds], personIds: [...(t.personIds || [])], expanded: t.categoryIds[0] || null,
     date: t.date, note: t.note || '', bankNote: t.bankNote || '', fromReceipt: t.fromReceipt,
@@ -453,6 +456,7 @@ function totals(list) {
   const gider = list.filter(t => t.type === 'gider').reduce((s, t) => s + t.amount, 0);
   return { gelir, gider, net: gelir - gider };
 }
+const isRefund = (t) => t.type === 'gider' && t.amount < 0; // iade: eksi gider
 const signed = (t) => t.type === 'gider' ? -t.amount : t.amount;
 const txTitle = (t) => t.type === 'transfer'
   ? `${payById(t.paymentId)?.name || '?'} → ${payById(t.toId)?.name || '?'}`
@@ -520,12 +524,12 @@ function listBody() {
   const days = Object.keys(byDay).map(day => `
     <h4 class="day">${dayLabel(day)}</h4>
     ${byDay[day].map(t => `
-      <button class="tx" data-type="${t.type}" data-act="edit" data-id="${t.id}">
+      <button class="tx" data-type="${isRefund(t) ? 'iade' : t.type}" data-act="edit" data-id="${t.id}">
         <div class="txmain">
           <div class="txcat">${sourceBadges(t)}${t.photoIds?.length ? '📎 ' : ''}${esc(txTitle(t))}</div>
-          <div class="txsub">${esc([t.type === 'transfer' ? 'Transfer' : payById(t.paymentId)?.name, personNames(t), t.note, t.bankNote].filter(Boolean).join(' · '))}</div>
+          <div class="txsub">${esc([t.type === 'transfer' ? 'Transfer' : payById(t.paymentId)?.name, isRefund(t) ? 'İade' : '', personNames(t), t.note, t.bankNote].filter(Boolean).join(' · '))}</div>
         </div>
-        <div class="txamt ${t.type}">${t.type === 'transfer' ? '⇄ ' : signed(t) < 0 ? '−' : '+'}${money(Math.abs(t.amount))}</div>
+        <div class="txamt ${isRefund(t) ? 'iade' : t.type}">${t.type === 'transfer' ? '⇄ ' : isRefund(t) ? '↩ +' : signed(t) < 0 ? '−' : '+'}${money(Math.abs(t.amount))}</div>
       </button>`).join('')}`).join('');
 
   const filtered = S.filter.q || filterPills().length;
@@ -923,6 +927,7 @@ async function restore(file) {
 // OLAYLAR (tüm tıklamalar tek yerden yönetilir)
 // ---------------------------------------------------------------------
 const actions = {
+  refund: () => { readDraftInputs(); S.draft.refund = !S.draft.refund; render(); },
   type: (el) => { readDraftInputs(); S.draft.type = el.dataset.v; S.draft.categoryIds = []; S.draft.expanded = null; render(); },
   pay: (el) => { readDraftInputs(); S.draft.paymentId = el.dataset.id; if (S.draft.toId === el.dataset.id) S.draft.toId = null; render(); },
   payTo: (el) => { readDraftInputs(); S.draft.toId = el.dataset.id; render(); },

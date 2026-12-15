@@ -61,7 +61,7 @@ Kayıtlar veya Ayarlar › "Kredi kartı ekstresi yükle". PDF telefonda okunur,
 - **Durum:** Elle girildi / Ekstre ile doğrulandı / Ekstreden eklendi (kayıttaki `stmt` alanı).
   Listede işaretler: turuncu **F** fişten okundu (`fromReceipt`) · mor **E** ekstreden eklendi · yeşil ✓ ekstreyle eşleşti. Formdaki F işaretine dokununca okunan ham metin görünür.
   Her ekstre satırının sabit bir anahtarı olduğu için aynı ekstre iki kez yüklense de kayıt çiftlenmez.
-- **İade:** eksi tutarlı gider olarak eklenir; o kategorinin harcamasını düşürür.
+- **İade:** eksi tutarlı gider olarak saklanır; o kategorinin harcamasını düşürür. Elle girerken Gider seçip tutar kutusunun solundaki ↩ İade düğmesine dokun. Listede turkuaz ↩ +tutar olarak görünür.
 - **Kart borcu ödemesi:** ekstredeki "Ödeme - …" satırları transfer olarak eklenir (ya da elle girdiğin
   transferle eşleşir). Böylece ekstre sonrası uygulamadaki kart borcu, bankanın ekstre borcuyla aynı olur.
 - **Taksit:** ekstre tarihiyle, o ay ödenen taksit tutarı kadar eklenir. Alışverişin tamamını
