@@ -170,21 +170,16 @@ function parseReceipt(text) {
 // ---------------------------------------------------------------------
 // Fiş okut → forma aktar
 // ---------------------------------------------------------------------
+// Tutar kutusundaki tarama simgesi
+const SCAN_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>`;
+
 async function scanReceipt(file) {
   readDraftInputs();
-  openModal(`
-    <h3>Fiş okunuyor…</h3>
-    <p class="muted" id="ocrStatus">Hazırlanıyor</p>
-    <div class="bartrack"><div class="barfill pay" id="ocrBar" style="width:2%"></div></div>
-    <p class="muted">İlk seferde okuma araçları bir kez iner (~10 MB), sonra hızlanır.
-      Fotoğraf saklanmaz ve hiçbir yere gönderilmez.</p>`);
+  // Okuma sırasında: tutar kutusunun altında ince ilerleme çizgisi (pencere açılmaz)
+  $('.amountrow')?.classList.add('scanning');
   _ocrProgress = (m) => {
-    const st = $('#ocrStatus'), bar = $('#ocrBar');
-    if (!st) return;
-    const labels = { 'loading tesseract core': 'Okuma aracı yükleniyor', 'loading language traineddata': 'Türkçe dil verisi yükleniyor',
-      'initializing api': 'Başlatılıyor', 'recognizing text': 'Yazılar okunuyor' };
-    st.textContent = labels[m.status] || m.status;
-    if (m.status === 'recognizing text') bar.style.width = Math.max(2, Math.round(m.progress * 100)) + '%';
+    const bar = $('.scanbar > div');
+    if (bar) bar.style.width = Math.max(5, Math.round((m.status === 'recognizing text' ? m.progress : 0.05) * 100)) + '%';
   };
 
   let canvas = null, r;
@@ -199,7 +194,6 @@ async function scanReceipt(file) {
     // daha iyi yakalar ama satır düzenini kaybeder, bu yüzden sadece eksikleri tamamlar.
     const knownCard = (c) => activePayments().some(p => (p.cardLast4 || []).includes(c));
     if (!r.date || !r.cardCandidates.some(knownCard) || r.amount == null) {
-      $('#ocrStatus') && ($('#ocrStatus').textContent = 'Eksikler için ikinci okuma yapılıyor');
       await worker.setParameters({ tessedit_pageseg_mode: '11' });
       const r2 = parseReceipt((await worker.recognize(canvas)).data.text || '');
       await worker.setParameters({ tessedit_pageseg_mode: '3' });
@@ -211,8 +205,8 @@ async function scanReceipt(file) {
     // Birden fazla aday varsa bir hesaba tanımlı olanı tercih et
     r.cardLast4 = r.cardCandidates.find(knownCard) || r.cardCandidates[0] || null;
   } catch (e) {
-    closeModal();
-    alert('Fiş okunamadı. Daha aydınlık bir ortamda, fişi düz tutarak tekrar dene.');
+    $('.amountrow')?.classList.remove('scanning');
+    toast('Fiş Okunamadı', 2500);
     return;
   } finally {
     // Fotoğrafı bellekten at
@@ -221,39 +215,46 @@ async function scanReceipt(file) {
   }
 
   // Forma aktar (sadece bulunanlar; mevcut seçimlerin üzerine yazılmaz)
-  const d = S.draft, filled = [];
-  d.fromReceipt = true; // kayıt listesinde 🧾 işareti
+  const d = S.draft, flash = [], missing = [];
+  d.fromReceipt = true;  // listede F işareti
+  d.ocrText = r.text;    // formdaki F işaretine dokununca görünür
   if (d.type === 'transfer') d.type = 'gider';
-  if (r.amount) { d.amount = r.amount.toFixed(2).replace('.', ','); filled.push(`Tutar: ${money(r.amount)} (${r.how})`); }
-  if (r.date) { d.date = r.date; filled.push(`Tarih: ${r.date.split('-').reverse().join('.')}`); }
-  else filled.push(`Tarih okunamadı, formdaki tarih kaldı (${d.date.split('-').reverse().join('.')})`);
+  if (r.amount) { d.amount = r.amount.toFixed(2).replace('.', ','); flash.push('#amount'); } else missing.push('Tutar');
+  if (r.date) { d.date = r.date; flash.push('#date'); } else missing.push('Tarih');
   if (r.merchant) {
     d.receiptMerchant = r.merchant; // kaydedince "bu firma → bu kategori" öğrenilsin
-    // Firma adı "Ekstre açıklaması"na yazılır; ekstre yüklenince bankanın yazdığıyla değiştirilir
-    if (!d.bankNote) { d.bankNote = r.merchant; filled.push(`Firma → Ekstre açıklaması: ${r.merchant}`); }
+    // Firma adı "Ekstre Açıklaması"na yazılır; ekstre yüklenince bankanın yazdığıyla değiştirilir
+    if (!d.bankNote) { d.bankNote = r.merchant; flash.push('#bankNote'); }
     const rule = !d.categoryIds.length && findRule(r.merchant);
     if (rule) {
       d.categoryIds = [...rule.categoryIds];
       if (!d.personIds.length) d.personIds = [...(rule.personIds || [])];
-      filled.push(`Kategori (daha önceki seçiminden): ${d.categoryIds.map(catPath).join(', ')}`);
     }
   }
   // Kart: slipteki son 4 hane hangi hesaba tanımlıysa o seçilir (POS'un bankası önemli değil)
   const card = r.cardLast4 && activePayments().find(p => (p.cardLast4 || []).includes(r.cardLast4));
-  if (card) { d.paymentId = card.id; filled.push(`Kart ****${r.cardLast4} → ${card.name}`); }
-  else if (r.cardLast4) filled.push(`Kart ****${r.cardLast4} hiçbir hesaba tanımlı değil. Ayarlar › Hesaplar'dan kartına ekleyebilirsin (ekstre yükleyince de otomatik öğrenilir).`);
-  else if (r.payKind === 'nakit') {
+  if (card) d.paymentId = card.id;
+  else if (!r.cardLast4 && r.payKind === 'nakit') {
     const cash = activePayments().find(p => p.kind === 'nakit');
-    if (cash) { d.paymentId = cash.id; filled.push(`Ödeme: ${cash.name}`); }
+    if (cash) d.paymentId = cash.id;
   }
   render();
-  openModal(`
-    <h3>${filled.length ? 'Fişten aktarılanlar' : 'Fişte bilgi bulunamadı'}</h3>
-    ${filled.length ? `<ul class="filled">${filled.map(f => `<li>${esc(f)}</li>`).join('')}</ul>` : ''}
-    <p class="muted">Kaydetmeden önce kontrol et. Fotoğraf silindi, saklanmadı.</p>
-    <details><summary>Okunan metin</summary><pre class="ocrtext">${esc(r.text)}</pre></details>
-    <button class="primary" data-act="close">Tamam</button>`);
+  flash.forEach(sel => $(sel)?.classList.add('flash'));
+
+  let msg = 'Fiş Okundu';
+  if (missing.length) msg += ' · ' + missing.join(', ') + ' Bulunamadı';
+  if (r.cardLast4 && !card) msg += ` · Kart ****${r.cardLast4} Tanımlı Değil`;
+  toast(msg, msg === 'Fiş Okundu' ? 1800 : 3500);
 }
+
+// Formdaki F işaretine dokununca: okunan metin (yanlış okumayı anlamak için)
+Object.assign(actions, {
+  ocrText: () => {
+    if (!S.draft?.ocrText) return;
+    openModal(`<h3>Okunan Metin</h3><pre class="ocrtext">${esc(S.draft.ocrText)}</pre>
+      <button class="primary" data-act="close">Kapat</button>`);
+  },
+});
 
 document.addEventListener('change', (e) => {
   if (e.target.id === 'receiptFile' && e.target.files[0]) {

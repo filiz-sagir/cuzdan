@@ -50,12 +50,12 @@ function parseAmount(str) {
   return Math.round(parseFloat(s) * 100) / 100;
 }
 
-function toast(msg) {
+function toast(msg, ms = 1800) {
   const t = $('#toast');
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => t.classList.remove('show'), 1800);
+  toast._t = setTimeout(() => t.classList.remove('show'), ms);
 }
 
 // ---------------------------------------------------------------------
@@ -129,16 +129,16 @@ function descendantIds(id) {
 }
 // Kaydın ekstreyle ilişkisi (Excel'de "Durum" sütunu)
 // Kaydın nereden geldiğini gösteren küçük işaretler (listede ve formda)
-//  🧾 fişten okundu · ✓ ekstreyle doğrulandı · E ekstreden eklendi
+//  F fişten okundu (turuncu) · E ekstreden eklendi (mor) · ✓ ekstreyle eşleşti (yeşil)
 function sourceBadges(t) {
   let h = '';
-  if (t.fromReceipt) h += '<span class="badge receipt" title="Fişten okundu">🧾</span>';
+  if (t.fromReceipt) h += '<span class="badge fis" title="Fişten okundu">F</span>';
   if (t.stmt) h += t.source === 'ekstre'
     ? '<span class="badge stmtnew" title="Ekstreden eklendi">E</span>'
-    : '<span class="badge" title="Ekstre ile doğrulandı">✓</span>';
+    : '<span class="badge" title="Ekstre ile eşleşti">✓</span>';
   return h;
 }
-const statusOf = (t) => t.stmt ? (t.source === 'ekstre' ? 'Ekstreden eklendi' : 'Ekstre ile doğrulandı') : 'Elle girildi';
+const statusOf = (t) => t.stmt ? (t.source === 'ekstre' ? 'Ekstreden Eklendi' : 'Ekstre İle Doğrulandı') : 'Elle Girildi';
 
 // Firma adını karşılaştırılabilir hale getirir: "TRENDYOL.COM  ISTANBUL TR" → "TRENDYOL COM"
 function merchantKey(desc) {
@@ -290,44 +290,44 @@ function viewAdd() {
     <div class="chips">${pays}</div>
     <h3>Nereye</h3>
     <div class="chips">${toChips}</div>
-    <p class="muted">Kredi kartı borcu ödemesi de bir transferdir: banka hesabından → karta.
-      Transfer gelir/gider sayılmaz, sadece hesap bakiyelerini değiştirir.</p>
   ` : `
-    <h3>${d.type === 'gelir' ? 'Hangi hesaba' : 'Ödeme türü'}</h3>
+    <h3>${d.type === 'gelir' ? 'Hangi Hesaba' : 'Ödeme Türü'}</h3>
     <div class="chips">${pays}</div>
 
-    <h3>Kategori <small>(birden fazla seçilebilir)</small></h3>
+    <h3>Kategori</h3>
     ${selected ? `<div class="selected">${selected}</div>` : ''}
     ${rows}
 
-    <h3>Kişi <small>(kimin için — isteğe bağlı, birden fazla seçilebilir)</small></h3>
+    <h3>Kişi</h3>
     ${persons ? `<div class="chips">${persons}</div>`
-      : `<p class="muted">Henüz kişi yok. <a href="#" data-act="goPersons">Ayarlar'dan ekle</a></p>`}
+      : `<p class="muted"><a href="#" data-act="goPersons">Kişi Ekle</a></p>`}
   `;
 
   const backupWarn = backupReminder();
   return `
   <section class="add">
-    ${d.id || d.fromReceipt ? `<p class="muted srcline">${sourceBadges({ ...(S.transactions.find(t => t.id === d.id) || {}), fromReceipt: d.fromReceipt })}
-      ${d.fromReceipt ? 'Fişten okundu' : ''} ${d.id && S.transactions.find(t => t.id === d.id)?.stmt ? '· ' + statusOf(S.transactions.find(t => t.id === d.id)) : ''}</p>` : ''}
+    ${d.id || d.fromReceipt ? `<div class="srcline" data-act="ocrText">${sourceBadges({ ...(S.transactions.find(t => t.id === d.id) || {}), fromReceipt: d.fromReceipt })}</div>` : ''}
     ${backupWarn}
     <div class="seg">
       <button class="${d.type === 'gider' ? 'on gider' : ''}" data-act="type" data-v="gider">Gider</button>
       <button class="${d.type === 'gelir' ? 'on gelir' : ''}" data-act="type" data-v="gelir">Gelir</button>
       <button class="${d.type === 'transfer' ? 'on transfer' : ''}" data-act="type" data-v="transfer">Transfer</button>
     </div>
-    <input id="amount" class="amount ${d.type}" inputmode="decimal" autocomplete="off"
-      placeholder="0,00 ₺" value="${esc(d.amount)}">
-    ${d.type !== 'transfer' ? `<label class="ghost wide filebtn">🧾 Fiş okut <small class="muted">(fotoğraf saklanmaz)</small>
-      <input type="file" id="receiptFile" accept="image/*" hidden></label>` : ''}
+    <div class="amountrow">
+      <input id="amount" class="amount ${d.type}" inputmode="decimal" autocomplete="off"
+        placeholder="0,00 ₺" value="${esc(d.amount)}">
+      ${d.type !== 'transfer' ? `<label class="scanbtn" title="Fiş Okut">${SCAN_ICON}
+        <input type="file" id="receiptFile" accept="image/*" hidden></label>` : ''}
+      <div class="scanbar"><div></div></div>
+    </div>
     ${body}
-    ${d.photoIds.length ? `<h3>Eski sürümde eklenmiş fotoğraf</h3>${photoPicker(d.photoIds)}` : ''}
+    ${d.photoIds.length ? `<h3>Fotoğraf</h3>${photoPicker(d.photoIds)}` : ''}
 
     <details open>
-      <summary>Tarih ve notlar</summary>
+      <summary>Tarih ve Notlar</summary>
       <label>Tarih <input id="date" type="date" value="${d.date}"></label>
-      <label>Notum <input id="note" type="text" value="${esc(d.note)}" placeholder="İsteğe bağlı"></label>
-      <label>Ekstre açıklaması <input id="bankNote" type="text" value="${esc(d.bankNote)}" placeholder="Bankanın gösterdiği firma adı (isteğe bağlı)"></label>
+      <label>Notum <input id="note" type="text" value="${esc(d.note)}"></label>
+      <label>Ekstre Açıklaması <input id="bankNote" type="text" value="${esc(d.bankNote)}"></label>
     </details>
 
     <button class="primary" data-act="save">${d.id ? 'Güncelle' : 'Kaydet'}</button>
@@ -338,7 +338,7 @@ function viewAdd() {
 }
 
 function stmtButton() {
-  return `<label class="ghost wide filebtn">📄 Kredi kartı ekstresi yükle (PDF)
+  return `<label class="ghost wide filebtn">📄 Ekstre Yükle
     <input type="file" id="stmtFile" accept=".pdf,application/pdf" hidden></label>`;
 }
 
@@ -459,7 +459,7 @@ function applyFilters(list) {
     if (catSet && !t.categoryIds.some(id => catSet.has(id))) return false;
     if (f.personId === 'none' && (t.type === 'transfer' || t.personIds.length)) return false;
     if (f.personId && f.personId !== 'none' && !t.personIds.includes(f.personId)) return false;
-    if (f.status === 'Fişten okundu') { if (!t.fromReceipt) return false; }
+    if (f.status === 'Fişten Okundu') { if (!t.fromReceipt) return false; }
     else if (f.status && statusOf(t) !== f.status) return false;
     if (q) {
       const hay = [txTitle(t), t.note, t.bankNote, personNames(t), payById(t.paymentId)?.name,
@@ -471,7 +471,7 @@ function applyFilters(list) {
 }
 const filteredList = () => applyFilters(S.filter.allMonths ? S.transactions : txOfMonth(S.month))
   .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
-const STATUSES = ['Elle girildi', 'Ekstre ile doğrulandı', 'Ekstreden eklendi', 'Fişten okundu'];
+const STATUSES = ['Elle Girildi', 'Ekstre İle Doğrulandı', 'Ekstreden Eklendi', 'Fişten Okundu'];
 
 function filterPills() {
   const f = S.filter, out = [];
@@ -492,13 +492,13 @@ function filterForm() {
   openModal(`
     <h3>Filtrele</h3>
     <label>Tür <select id="fType">${opt('', 'Hepsi', f.type)}${Object.entries(TYPE_LABEL).map(([k, v]) => opt(k, v, f.type)).join('')}</select></label>
-    <label>Hesap / ödeme türü <select id="fAcc">${opt('', 'Hepsi', f.accountId)}${S.payments.map(p => opt(p.id, p.name, f.accountId)).join('')}</select></label>
-    <label>Kategori <small>(alt kategorileri de kapsar)</small> <select id="fCat">${opt('', 'Hepsi', f.categoryId)}${opt('none', '— Kategorisiz —', f.categoryId)}${cats.map(c => opt(c.id, c.path, f.categoryId)).join('')}</select></label>
-    <label>Kişi <select id="fPerson">${opt('', 'Hepsi', f.personId)}${opt('none', '— Kişi seçilmemiş —', f.personId)}${S.persons.map(p => opt(p.id, p.name, f.personId)).join('')}</select></label>
+    <label>Hesap <select id="fAcc">${opt('', 'Hepsi', f.accountId)}${S.payments.map(p => opt(p.id, p.name, f.accountId)).join('')}</select></label>
+    <label>Kategori <select id="fCat">${opt('', 'Hepsi', f.categoryId)}${opt('none', '— Kategorisiz —', f.categoryId)}${cats.map(c => opt(c.id, c.path, f.categoryId)).join('')}</select></label>
+    <label>Kişi <select id="fPerson">${opt('', 'Hepsi', f.personId)}${opt('none', '— Kişisiz —', f.personId)}${S.persons.map(p => opt(p.id, p.name, f.personId)).join('')}</select></label>
     <label>Durum <select id="fStatus">${opt('', 'Hepsi', f.status)}${STATUSES.map(s => opt(s, s, f.status)).join('')}</select></label>
-    <label class="check"><input type="checkbox" id="fAll" ${f.allMonths ? 'checked' : ''}> Tüm aylarda ara (sadece seçili ay değil)</label>
+    <label class="check"><input type="checkbox" id="fAll" ${f.allMonths ? 'checked' : ''}> Tüm Aylar</label>
     <button class="primary" data-act="filterApply">Uygula</button>
-    <button class="ghost wide" data-act="filterReset">Filtreleri temizle</button>`);
+    <button class="ghost wide" data-act="filterReset">Temizle</button>`);
 }
 
 function listBody() {
@@ -524,11 +524,10 @@ function listBody() {
       <div><small>Gider</small><b class="gider">${money(tot.gider)}</b></div>
       <div><small>Net</small><b>${money(tot.net)}</b></div>
     </div>
-    <p class="muted count">${list.length} kayıt${filtered ? ' (filtreli)' : ''}</p>
-    ${list.some(t => t.fromReceipt || t.stmt) ? `<p class="muted legend">
-      <span class="nw"><span class="badge receipt">🧾</span>fişten okundu</span> <span class="nw"><span class="badge">✓</span>ekstreyle doğrulandı</span> <span class="nw"><span class="badge stmtnew">E</span>ekstreden eklendi</span></p>` : ''}
+    <p class="muted count">${list.length} Kayıt${filtered ? ' · Filtreli' : ''}</p>
+
     ${days || `<p class="empty">${filtered ? 'Filtreye uyan kayıt yok.' : 'Bu ay kayıt yok.'}</p>`}
-    ${list.length ? `<button class="ghost wide" data-act="exportList">Bu listeyi Excel olarak gönder</button>` : ''}`;
+    ${list.length ? `<button class="ghost wide" data-act="exportList">Excel'e Aktar</button>` : ''}`;
 }
 
 function viewList() {
@@ -536,8 +535,8 @@ function viewList() {
   return `<section>
     ${S.filter.allMonths ? `<div class="monthnav"><span></span><strong>Tüm aylar</strong><span></span></div>` : monthNav()}
     <div class="searchrow">
-      <input id="fq" type="search" placeholder="Ara: firma, not, kategori, tutar…" value="${esc(S.filter.q)}" autocomplete="off">
-      <button class="ghost" data-act="filterOpen">Filtre${pills.length ? ` (${pills.length})` : ''}</button>
+      <input id="fq" type="search" placeholder="Ara" value="${esc(S.filter.q)}" autocomplete="off">
+      <button class="ghost" data-act="filterOpen">Filtre${pills.length ? ` <span class="cnt">${pills.length}</span>` : ''}</button>
     </div>
     ${pills.length ? `<div class="selected">${pills.map(([k, l]) => `<button class="pill" data-act="filterClear" data-k="${k}">${esc(l)} ✕</button>`).join('')}</div>` : ''}
     <div id="listbody">${listBody()}</div>
@@ -596,19 +595,18 @@ function viewReport() {
       <div><small>Gider</small><b class="gider">${money(tot.gider)}</b></div>
       <div><small>Net</small><b>${money(tot.net)}</b></div>
     </div>
-    <h3>Hesaplar <small>(bugünkü bakiye)</small></h3>
+    <h3>Hesaplar</h3>
     <div class="tree">${activePayments().map(p => `<div class="treeitem"><span>${esc(p.name)}<br><small class="muted">${KIND_LABEL[p.kind]}</small></span>${balanceHtml(p)}</div>`).join('')}</div>
-    <p class="muted">Doğru bakiye için Ayarlar › Hesaplar'dan her hesabın başlangıç bakiyesini gir.</p>
-    <h3>Kategoriye göre gider</h3>
+    <h3>Kategoriye Göre Gider</h3>
     ${byCat.length ? bars(byCat, 'gider') : '<p class="empty">Gider yok.</p>'}
-    <h3>Kişiye göre gider <small>(ortak kayıtlar kişiler arasında bölünür)</small></h3>
+    <h3>Kişiye Göre Gider</h3>
     ${byPerson.length ? bars(byPerson, 'person') : '<p class="empty">Gider yok.</p>'}
-    <h3>Ödeme türüne göre gider</h3>
+    <h3>Ödeme Türüne Göre Gider</h3>
     ${byPay.length ? bars(byPay, 'pay') : '<p class="empty">Gider yok.</p>'}
-    <h3>Son 6 ay <small><i class="dot gelir"></i>gelir <i class="dot gider"></i>gider</small></h3>
+    <h3>Son 6 Ay <small><i class="dot gelir"></i>Gelir <i class="dot gider"></i>Gider</small></h3>
     <div class="trend">${trend}</div>
-    <button class="primary" data-act="exportMonth">Bu ayı Excel olarak gönder</button>
-    <button class="ghost wide" data-act="exportAll">Tüm verileri Excel olarak gönder</button>
+    <button class="primary" data-act="exportMonth">Bu Ayı Excel'e Aktar</button>
+    <button class="ghost wide" data-act="exportAll">Tümünü Excel'e Aktar</button>
   </section>`;
 }
 
@@ -619,7 +617,7 @@ function viewSettings() {
   const type = S.settingsType;
   const tree = (parentId, depth) => childrenOf(parentId, type, true).map(c => `
     <div class="treeitem ${c.archived ? 'archived' : ''}" style="padding-left:${12 + depth * 18}px">
-      <span>${depth ? '└ ' : ''}${esc(c.name)}${c.archived ? ' <small>(gizli)</small>' : ''}</span>
+      <span>${depth ? '└ ' : ''}${esc(c.name)}${c.archived ? ' <small>· Gizli</small>' : ''}</span>
       <span class="treebtns">
         <button data-act="catAdd" data-id="${c.id}" title="Alt kategori ekle">＋</button>
         <button data-act="catEdit" data-id="${c.id}" title="Düzenle">✎</button>
@@ -628,13 +626,13 @@ function viewSettings() {
 
   const pays = S.payments.sort((a, b) => a.order - b.order).map(p => `
     <div class="treeitem ${p.archived ? 'archived' : ''}">
-      <span>${esc(p.name)}${p.archived ? ' <small>(gizli)</small>' : ''}<br><small class="muted">${KIND_LABEL[p.kind]} · ${balanceHtml(p)}</small></span>
+      <span>${esc(p.name)}${p.archived ? ' <small>· Gizli</small>' : ''}<br><small class="muted">${KIND_LABEL[p.kind]} · ${balanceHtml(p)}</small></span>
       <span class="treebtns"><button data-act="payEdit" data-id="${p.id}">✎</button></span>
     </div>`).join('');
 
   const persons = S.persons.sort((a, b) => a.order - b.order).map(p => `
     <div class="treeitem ${p.archived ? 'archived' : ''}">
-      <span>${esc(p.name)}${p.archived ? ' <small>(gizli)</small>' : ''}</span>
+      <span>${esc(p.name)}${p.archived ? ' <small>· Gizli</small>' : ''}</span>
       <span class="treebtns"><button data-act="personEdit" data-id="${p.id}">✎</button></span>
     </div>`).join('');
 
@@ -646,17 +644,15 @@ function viewSettings() {
       <button class="${type === 'gelir' ? 'on gelir' : ''}" data-act="setType" data-v="gelir">Gelir</button>
     </div>
     <div class="tree">${tree(null, 0)}</div>
-    <button class="ghost wide" data-act="catAdd">＋ Ana kategori ekle</button>
+    <button class="ghost wide" data-act="catAdd">＋ Kategori Ekle</button>
 
-    <h2>Hesaplar ve ödeme türleri</h2>
-    <p class="muted">Nakit, banka hesapları ve kredi kartları. Transferler ve kart ödemeleri bu hesaplar arasında yapılır.</p>
+    <h2>Hesaplar</h2>
     <div class="tree">${pays}</div>
-    <button class="ghost wide" data-act="payAdd">＋ Hesap ekle</button>
+    <button class="ghost wide" data-act="payAdd">＋ Hesap Ekle</button>
 
     <h2 id="persons">Kişiler</h2>
-    <p class="muted">Harcamanın kimin için yapıldığı. Kategoriden bağımsızdır: "Kişisel bakım" + "Filiz" gibi.</p>
     ${persons ? `<div class="tree">${persons}</div>` : ''}
-    <button class="ghost wide" data-act="personAdd">＋ Kişi ekle</button>
+    <button class="ghost wide" data-act="personAdd">＋ Kişi Ekle</button>
 
     <h2>Ekstre</h2>
     <p class="muted">Ekstre telefonda okunur, hiçbir yere gönderilmez. Şu an tanınan: Enpara.</p>
@@ -665,9 +661,9 @@ function viewSettings() {
     <h2>Veri</h2>
     <p class="muted">${S.transactions.length} kayıt · Son yedek: ${last}<br>
       Veriler yalnızca bu telefonda durur. Telefon kaybolur ya da uygulama silinirse yedek olmadan geri gelmez.</p>
-    <button class="primary" data-act="exportAll">Excel olarak gönder</button>
-    <button class="ghost wide" data-act="backup">Yedek al (.json)</button>
-    <label class="ghost wide filebtn">Yedekten geri yükle
+    <button class="primary" data-act="exportAll">Excel'e Aktar</button>
+    <button class="ghost wide" data-act="backup">Yedek Al</button>
+    <label class="ghost wide filebtn">Yedekten Geri Yükle
       <input type="file" id="restoreFile" accept=".json,application/json" hidden></label>
   </section>`;
 }
@@ -689,15 +685,15 @@ function catEditForm(cat, parentId) {
   const current = cat ? cat.parentId : (parentId || null);
   const used = cat ? S.transactions.some(t => t.categoryIds.some(id => id === cat.id || descendantIds(cat.id).includes(id))) : false;
   openModal(`
-    <h3>${cat ? 'Kategoriyi düzenle' : 'Yeni kategori'}</h3>
+    <h3>${cat ? 'Kategoriyi Düzenle' : 'Yeni Kategori'}</h3>
     <label>Ad <input id="mName" value="${esc(cat?.name || '')}"></label>
-    <label>Üst kategori
-      <select id="mParent"><option value="">(Yok — ana kategori)</option>
+    <label>Üst Kategori
+      <select id="mParent"><option value="">— Yok —</option>
         ${opts.map(o => `<option value="${o.id}" ${o.id === current ? 'selected' : ''}>${esc(o.path)}</option>`).join('')}
       </select></label>
     ${cat ? `<p class="muted">Ad değişince eski kayıtlar da yeni adla görünür.</p>` : ''}
     <button class="primary" data-act="catSave" data-id="${cat?.id || ''}">Kaydet</button>
-    ${cat ? `<button class="ghost wide" data-act="catArchive" data-id="${cat.id}">${cat.archived ? 'Tekrar göster' : 'Gizle (eski kayıtlar korunur)'}</button>
+    ${cat ? `<button class="ghost wide" data-act="catArchive" data-id="${cat.id}">${cat.archived ? 'Göster' : 'Gizle'}</button>
       ${!used && !descendantIds(cat.id).length ? `<button class="danger wide" data-act="catDelete" data-id="${cat.id}">Sil</button>` : ''}` : ''}
     <button class="ghost wide" data-act="close">Kapat</button>`);
   setTimeout(() => $('#mName')?.focus(), 50);
@@ -723,10 +719,10 @@ async function catSave(id) {
 function personEditForm(p) {
   const used = p && S.transactions.some(t => (t.personIds || []).includes(p.id));
   openModal(`
-    <h3>${p ? 'Kişiyi düzenle' : 'Yeni kişi'}</h3>
+    <h3>${p ? 'Kişiyi Düzenle' : 'Yeni Kişi'}</h3>
     <label>Ad <input id="mName" value="${esc(p?.name || '')}"></label>
     <button class="primary" data-act="personSave" data-id="${p?.id || ''}">Kaydet</button>
-    ${p ? `<button class="ghost wide" data-act="personArchive" data-id="${p.id}">${p.archived ? 'Tekrar göster' : 'Gizle (eski kayıtlar korunur)'}</button>
+    ${p ? `<button class="ghost wide" data-act="personArchive" data-id="${p.id}">${p.archived ? 'Göster' : 'Gizle'}</button>
       ${!used ? `<button class="danger wide" data-act="personDelete" data-id="${p.id}">Sil</button>` : ''}` : ''}
     <button class="ghost wide" data-act="close">Kapat</button>`);
   setTimeout(() => $('#mName')?.focus(), 50);
@@ -747,16 +743,16 @@ function payEditForm(p) {
   const kind = p?.kind || 'banka';
   const opening = p ? (kind === 'kart' ? -p.opening : p.opening) : 0;
   openModal(`
-    <h3>${p ? 'Hesabı düzenle' : 'Yeni hesap'}</h3>
+    <h3>${p ? 'Hesabı Düzenle' : 'Yeni Hesap'}</h3>
     <label>Ad <input id="mName" value="${esc(p?.name || '')}"></label>
     <label>Tür <select id="mKind">${Object.entries(KIND_LABEL).map(([k, v]) => `<option value="${k}" ${k === kind ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-    <label>Kartın son 4 hanesi <small>(kredi kartıysa; sanal kartlar dahil — virgülle ya da yan yana yaz)</small>
-      <input id="mCards" inputmode="decimal" value="${esc((p?.cardLast4 || []).join(', '))}" placeholder="örn. 1234, 5678"></label>
-    <label>Başlangıç bakiyesi <input id="mOpening" inputmode="decimal" value="${opening ? String(opening).replace('.', ',') : ''}" placeholder="0,00"></label>
+    <label>Kartın Son 4 Hanesi
+      <input id="mCards" inputmode="decimal" value="${esc((p?.cardLast4 || []).join(', '))}" placeholder="1234, 5678"></label>
+    <label>Başlangıç Bakiyesi <input id="mOpening" inputmode="decimal" value="${opening ? String(opening).replace('.', ',') : ''}" placeholder="0,00"></label>
     <p class="muted">Uygulamaya ilk kaydı girmeden önceki durum. Banka/nakitte o anki parayı,
       kredi kartında o anki <b>borcu</b> yaz (örn. 75.462,68). Bakiye buna göre hesaplanır.</p>
     <button class="primary" data-act="paySave" data-id="${p?.id || ''}">Kaydet</button>
-    ${p ? `<button class="ghost wide" data-act="payArchive" data-id="${p.id}">${p.archived ? 'Tekrar göster' : 'Gizle (eski kayıtlar korunur)'}</button>
+    ${p ? `<button class="ghost wide" data-act="payArchive" data-id="${p.id}">${p.archived ? 'Göster' : 'Gizle'}</button>
       ${!used ? `<button class="danger wide" data-act="payDelete" data-id="${p.id}">Sil</button>` : ''}` : ''}
     <button class="ghost wide" data-act="close">Kapat</button>`);
   setTimeout(() => $('#mName')?.focus(), 50);

@@ -252,30 +252,30 @@ function viewImport() {
       ? `<div class="impmine">↔ Senin transferin: ${fmtDate(t.date)} · ${esc(txTitle(t))}</div>`
       : `<div class="txsub">Transfer olarak eklenir: ${esc(payById(I.fromId)?.name || '?')} → ${esc(payById(I.paymentId)?.name || '?')}</div>`);
   }).join('');
-  const fromSel = payments.some(r => !r.matchId) ? `<label>Kart borcu hangi hesaptan ödendi?
+  const fromSel = payments.some(r => !r.matchId) ? `<label>Ödeme Hangi Hesaptan Yapıldı?
     <select data-imp="from">${activePayments().filter(p => p.id !== I.paymentId).map(p =>
       `<option value="${p.id}" ${p.id === I.fromId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>` : '';
 
   const pays = activePayments().map(p => `<option value="${p.id}" ${p.id === I.paymentId ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
-  const section = (title, note, html) => html ? `<h3>${title}</h3>${note ? `<p class="muted">${note}</p>` : ''}<div class="impgroup">${html}</div>` : '';
+  const section = (title, note, html) => html ? `<h3>${title.replace(/ \((\d+)\)$/, ' <span class="cnt">$1</span>')}</h3>${note ? `<p class="muted">${note}</p>` : ''}<div class="impgroup">${html}</div>` : '';
 
   return `<section>
     <h2>Ekstre: ${esc(I.parser.name)}</h2>
     <p class="muted">Ekstre tarihi ${fmtDate(I.parsed.statementDate)} · ${I.rows.length} satır okundu.<br>
       İşaretli olanlar uygulanır, işaretsizler atlanır.</p>
     ${I.parsed.cards?.length ? `<p class="muted">Ekstredeki kartlar (son 4 hane): ${I.parsed.cards.join(', ')}. Uygulayınca seçili hesaba kaydedilir; fiş okuturken kart buna göre tanınır.</p>` : ''}
-    <label>Bu ekstre hangi ödeme türüne ait?
+    <label>Hesap
       <select data-imp="pay">${pays}</select></label>
 
-    ${section(`✅ Eşleşenler (${matched.length})`, 'Senin kaydın korunur, bankadaki firma adı "Ekstre açıklaması"na yazılır.', matchedHtml)}
-    ${section(`➕ Ekstrede var, sende yok (${fresh.length})`, 'Yeni kayıt olarak eklenir. Kategori, daha önceki seçimlerinden tahmin edilir.', freshHtml)}
-    ${section(`🔁 Taksitler (${taksit.length})`, 'Bu ay ödenen taksit, ekstre tarihiyle kaydedilir.', taksitHtml)}
-    ${section(`⚠️ Sende var, ekstrede yok (${I.orphans.length})`, 'Bilgi amaçlı, hiçbir şey silinmez. Yanlış kart seçilmiş ya da sonraki ekstreye kalmış olabilir.', orphanHtml)}
-    ${section(`💳 Kart borcu ödemeleri (${payments.length})`, 'Gider sayılmaz; banka hesabından karta transfer olarak kaydedilir ve kart borcunu düşer.', payHtml)}
+    ${section(`✓ Eşleşenler (${matched.length})`, '', matchedHtml)}
+    ${section(`Yeni Kayıtlar (${fresh.length})`, '', freshHtml)}
+    ${section(`Taksitler (${taksit.length})`, '', taksitHtml)}
+    ${section(`Ekstrede Olmayanlar (${I.orphans.length})`, '', orphanHtml)}
+    ${section(`Kart Ödemeleri (${payments.length})`, '', payHtml)}
     ${fromSel}
     ${already.length ? `<p class="muted">Daha önce yüklenmiş ${already.length} satır tekrar eklenmedi.</p>` : ''}
 
-    <div class="sticky"><button class="primary" data-act="impApply">Onayla ve uygula</button></div>
+    <div class="sticky"><button class="primary" data-act="impApply">Onayla</button></div>
     <button class="ghost wide" data-act="impCancel">Vazgeç</button>
   </section>`;
 }

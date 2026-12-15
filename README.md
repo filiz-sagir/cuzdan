@@ -59,7 +59,7 @@ Kayıtlar veya Ayarlar › "Kredi kartı ekstresi yükle". PDF telefonda okunur,
 - **Onay ekranı:** Eşleşenler · Ekstrede var sende yok · Taksitler · Sende var ekstrede yok.
   Hiçbir şey onaylanmadan değişmez.
 - **Durum:** Elle girildi / Ekstre ile doğrulandı / Ekstreden eklendi (kayıttaki `stmt` alanı).
-  Listede işaretler: 🧾 fişten okundu (`fromReceipt`) · ✓ ekstreyle doğrulandı · **E** ekstreden eklendi.
+  Listede işaretler: turuncu **F** fişten okundu (`fromReceipt`) · mor **E** ekstreden eklendi · yeşil ✓ ekstreyle eşleşti. Formdaki F işaretine dokununca okunan ham metin görünür.
   Her ekstre satırının sabit bir anahtarı olduğu için aynı ekstre iki kez yüklense de kayıt çiftlenmez.
 - **İade:** eksi tutarlı gider olarak eklenir; o kategorinin harcamasını düşürür.
 - **Kart borcu ödemesi:** ekstredeki "Ödeme - …" satırları transfer olarak eklenir (ya da elle girdiğin
