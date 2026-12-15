@@ -234,3 +234,18 @@ a { color: var(--accent); }
 .splitline .splitper { grid-column: 2; }
 .splitline .x { grid-column: 3; grid-row: 1 / span 2; color: var(--muted); font-size: 16px; }
 .add .ghost.wide { margin-top: 10px; }
+
+/* ----- Ayarlar: menü ve alt sayfalar ----- */
+.menu { background: var(--card); border-radius: var(--radius); overflow: hidden; }
+.menurow { display: flex; align-items: center; gap: 10px; width: 100%; padding: 15px 14px; text-align: left; border-bottom: 1px solid var(--line); }
+.menurow:last-child { border-bottom: 0; }
+.menurow span { flex: 1; font-size: 17px; }
+.menurow small { color: var(--muted); }
+.menurow i { font-style: normal; color: var(--muted); font-size: 22px; line-height: 1; }
+.pagehead { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin: 4px 0 14px; }
+.pagehead button { color: var(--accent); font-size: 16px; padding: 6px 0; white-space: nowrap; }
+.pagehead h2 { margin: 0; font-size: 20px; }
+.pagehead button { justify-self: start; }
+.treeitem .tog { cursor: pointer; flex: 1; }
+.caret { display: inline-block; width: 18px; font-style: normal; color: var(--muted); transition: transform .15s; }
+.caret.open { transform: rotate(90deg); }

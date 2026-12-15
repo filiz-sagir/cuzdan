@@ -100,6 +100,8 @@ const S = {
   draft: null,      // Ekle ekranındaki form
   month: todayISO().slice(0, 7),
   settingsType: 'gider',
+  settingsPage: null,   // null: ayarlar menüsü; 'cats' | 'pays' | 'persons'
+  catOpen: new Set(),   // ayarlarda açık olan kategori dalları
   filter: { q: '', type: '', accountId: '', categoryId: '', personId: '', status: '', allMonths: false },
 };
 
@@ -676,53 +678,75 @@ function viewReport() {
 // 7) AYARLAR EKRANI
 // ---------------------------------------------------------------------
 function viewSettings() {
-  const type = S.settingsType;
-  const tree = (parentId, depth) => childrenOf(parentId, type, true).map(c => `
-    <div class="treeitem ${c.archived ? 'archived' : ''}" style="padding-left:${12 + depth * 18}px">
-      <span>${depth ? '└ ' : ''}${esc(c.name)}${c.archived ? ' <small>· Gizli</small>' : ''}</span>
-      <span class="treebtns">
-        <button data-act="catAdd" data-id="${c.id}" title="Alt kategori ekle">＋</button>
-        <button data-act="catEdit" data-id="${c.id}" title="Düzenle">✎</button>
-      </span>
-    </div>${tree(c.id, depth + 1)}`).join('');
+  const page = S.settingsPage;
+  const back = (title) => `<div class="pagehead"><button data-act="setPage">‹ Ayarlar</button><h2>${title}</h2></div>`;
+  const hidden = (x) => x.archived ? ' <small>· Gizli</small>' : '';
 
-  const pays = S.payments.sort((a, b) => a.order - b.order).map(p => `
-    <div class="treeitem ${p.archived ? 'archived' : ''}">
-      <span>${esc(p.name)}${p.archived ? ' <small>· Gizli</small>' : ''}<br><small class="muted">${KIND_LABEL[p.kind]} · ${balanceHtml(p)}</small></span>
-      <span class="treebtns"><button data-act="payEdit" data-id="${p.id}">✎</button></span>
-    </div>`).join('');
+  // --- Kategoriler: ana kategoriler kapalı gelir, dokununca alt kategoriler açılır ---
+  if (page === 'cats') {
+    const type = S.settingsType;
+    const tree = (parentId, depth) => childrenOf(parentId, type, true).map(c => {
+      const kids = childrenOf(c.id, type, true).length;
+      const open = S.catOpen.has(c.id);
+      return `
+      <div class="treeitem ${c.archived ? 'archived' : ''}" style="padding-left:${12 + depth * 18}px">
+        <span ${kids ? `class="tog" data-act="catToggle" data-id="${c.id}"` : ''}>${kids ? `<i class="caret ${open ? 'open' : ''}">›</i>` : '<i class="caret"></i>'}${esc(c.name)}${hidden(c)}${kids && !open ? ` <small class="muted">${kids}</small>` : ''}</span>
+        <span class="treebtns">
+          <button data-act="catAdd" data-id="${c.id}" title="Alt Kategori Ekle">＋</button>
+          <button data-act="catEdit" data-id="${c.id}" title="Düzenle">✎</button>
+        </span>
+      </div>${kids && open ? tree(c.id, depth + 1) : ''}`;
+    }).join('');
+    return `<section>
+      ${back('Kategoriler')}
+      <div class="seg small">
+        <button class="${type === 'gider' ? 'on gider' : ''}" data-act="setType" data-v="gider">Gider</button>
+        <button class="${type === 'gelir' ? 'on gelir' : ''}" data-act="setType" data-v="gelir">Gelir</button>
+      </div>
+      <div class="tree">${tree(null, 0)}</div>
+      <button class="ghost wide" data-act="catAdd">＋ Kategori Ekle</button>
+    </section>`;
+  }
 
-  const persons = S.persons.sort((a, b) => a.order - b.order).map(p => `
-    <div class="treeitem ${p.archived ? 'archived' : ''}">
-      <span>${esc(p.name)}${p.archived ? ' <small>· Gizli</small>' : ''}</span>
-      <span class="treebtns"><button data-act="personEdit" data-id="${p.id}">✎</button></span>
-    </div>`).join('');
+  if (page === 'pays') {
+    const pays = S.payments.sort((a, b) => a.order - b.order).map(p => `
+      <div class="treeitem ${p.archived ? 'archived' : ''}">
+        <span>${esc(p.name)}${hidden(p)}<br><small class="muted">${KIND_LABEL[p.kind]} · ${balanceHtml(p)}</small></span>
+        <span class="treebtns"><button data-act="payEdit" data-id="${p.id}">✎</button></span>
+      </div>`).join('');
+    return `<section>${back('Hesaplar')}
+      <div class="tree">${pays}</div>
+      <button class="ghost wide" data-act="payAdd">＋ Hesap Ekle</button></section>`;
+  }
 
-  const last = S.meta.lastBackupAt ? new Date(S.meta.lastBackupAt).toLocaleString('tr-TR') : 'hiç alınmadı';
+  if (page === 'persons') {
+    const persons = S.persons.sort((a, b) => a.order - b.order).map(p => `
+      <div class="treeitem ${p.archived ? 'archived' : ''}">
+        <span>${esc(p.name)}${hidden(p)}</span>
+        <span class="treebtns"><button data-act="personEdit" data-id="${p.id}">✎</button></span>
+      </div>`).join('');
+    return `<section>${back('Kişiler')}
+      ${persons ? `<div class="tree">${persons}</div>` : ''}
+      <button class="ghost wide" data-act="personAdd">＋ Kişi Ekle</button></section>`;
+  }
+
+  // --- Menü ---
+  const n = (type) => S.categories.filter(c => c.type === type && !c.archived).length;
+  const row = (p, title, info) => `<button class="menurow" data-act="setPage" data-p="${p}"><span>${title}</span><small>${info}</small><i>›</i></button>`;
+  const last = S.meta.lastBackupAt ? new Date(S.meta.lastBackupAt).toLocaleDateString('tr-TR') : 'Hiç Alınmadı';
   return `<section>
-    <h2>Kategoriler</h2>
-    <div class="seg small">
-      <button class="${type === 'gider' ? 'on gider' : ''}" data-act="setType" data-v="gider">Gider</button>
-      <button class="${type === 'gelir' ? 'on gelir' : ''}" data-act="setType" data-v="gelir">Gelir</button>
+    <h2>Ayarlar</h2>
+    <div class="menu">
+      ${row('cats', 'Kategoriler', `${n('gider')} Gider · ${n('gelir')} Gelir`)}
+      ${row('pays', 'Hesaplar', activePayments().length)}
+      ${row('persons', 'Kişiler', activePersons().length || 'Yok')}
     </div>
-    <div class="tree">${tree(null, 0)}</div>
-    <button class="ghost wide" data-act="catAdd">＋ Kategori Ekle</button>
 
-    <h2>Hesaplar</h2>
-    <div class="tree">${pays}</div>
-    <button class="ghost wide" data-act="payAdd">＋ Hesap Ekle</button>
-
-    <h2 id="persons">Kişiler</h2>
-    ${persons ? `<div class="tree">${persons}</div>` : ''}
-    <button class="ghost wide" data-act="personAdd">＋ Kişi Ekle</button>
-
-    <h2>Ekstre</h2>
-    <p class="muted">Ekstre telefonda okunur, hiçbir yere gönderilmez. Şu an tanınan: Enpara.</p>
+    <h3>Ekstre</h3>
     ${stmtButton()}
 
-    <h2>Veri</h2>
-    <p class="muted">${S.transactions.length} kayıt · Son yedek: ${last}<br>
-      Veriler yalnızca bu telefonda durur. Telefon kaybolur ya da uygulama silinirse yedek olmadan geri gelmez.</p>
+    <h3>Veri</h3>
+    <p class="muted">${S.transactions.length} Kayıt · Son Yedek: ${last}</p>
     <button class="primary" data-act="exportAll">Excel'e Aktar</button>
     <button class="ghost wide" data-act="backup">Yedek Al</button>
     <label class="ghost wide filebtn">Yedekten Geri Yükle
@@ -1032,7 +1056,9 @@ const actions = {
     S.draft.personIds = ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id];
     render();
   },
-  goPersons: () => { readDraftInputs(); go('settings'); setTimeout(() => $('#persons')?.scrollIntoView(), 50); },
+  goPersons: () => { readDraftInputs(); S.settingsPage = 'persons'; go('settings'); },
+  setPage: (el) => { S.settingsPage = el.dataset.p || null; go('settings'); },
+  catToggle: (el) => { const id = el.dataset.id; S.catOpen.has(id) ? S.catOpen.delete(id) : S.catOpen.add(id); render(); },
   balFix: (el) => { readDraftInputs?.(); balFixForm(payById(el.dataset.id)); },
   balFixSave: (el) => balFixSave(el.dataset.id),
   save: () => saveDraft(),
@@ -1040,7 +1066,7 @@ const actions = {
   delete: () => deleteTransaction(S.draft.id),
   edit: (el) => editTransaction(el.dataset.id),
   month: (el) => { S.month = shiftMonth(S.month, +el.dataset.d); render(); },
-  goBackup: () => go('settings'),
+  goBackup: () => { S.settingsPage = null; go('settings'); },
   setType: (el) => { S.settingsType = el.dataset.v; render(); },
   catAdd: (el) => catEditForm(null, el.dataset.id),
   catEdit: (el) => catEditForm(catById(el.dataset.id)),
@@ -1065,7 +1091,7 @@ const actions = {
 
 document.addEventListener('click', (e) => {
   const tab = e.target.closest('[data-tab]');
-  if (tab) { readDraftInputs(); return go(tab.dataset.tab); }
+  if (tab) { readDraftInputs(); if (tab.dataset.tab === 'settings') S.settingsPage = null; return go(tab.dataset.tab); }
   if (e.target.id === 'modal') return closeModal();
   const el = e.target.closest('[data-act]');
   if (el && el.tagName === 'A') e.preventDefault();
