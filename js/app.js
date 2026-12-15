@@ -198,6 +198,7 @@ async function loadAll() {
   S.payments.forEach(p => {
     p.kind ||= /kredi/i.test(p.name) ? 'kart' : /nakit/i.test(p.name) ? 'nakit' : 'banka';
     p.opening ??= 0;
+    p.cardLast4 ||= [];
   });
 }
 
@@ -733,6 +734,8 @@ function payEditForm(p) {
     <h3>${p ? 'Hesabı düzenle' : 'Yeni hesap'}</h3>
     <label>Ad <input id="mName" value="${esc(p?.name || '')}"></label>
     <label>Tür <select id="mKind">${Object.entries(KIND_LABEL).map(([k, v]) => `<option value="${k}" ${k === kind ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+    <label>Kartın son 4 hanesi <small>(kredi kartıysa; sanal kartlar dahil, virgülle ayır)</small>
+      <input id="mCards" inputmode="numeric" value="${esc((p?.cardLast4 || []).join(', '))}" placeholder="örn. 1234, 5678"></label>
     <label>Başlangıç bakiyesi <input id="mOpening" inputmode="decimal" value="${opening ? String(opening).replace('.', ',') : ''}" placeholder="0,00"></label>
     <p class="muted">Uygulamaya ilk kaydı girmeden önceki durum. Banka/nakitte o anki parayı,
       kredi kartında o anki <b>borcu</b> yaz (örn. 75.462,68). Bakiye buna göre hesaplanır.</p>
@@ -750,8 +753,9 @@ async function paySave(id) {
   const raw = parseAmount($('#mOpening').value) || 0;
   const opening = kind === 'kart' ? -Math.abs(raw) : raw; // kart borcu eksi tutulur
   let p = id ? payById(id) : null;
-  if (p) Object.assign(p, { name, kind, opening });
-  else { p = { id: uid(), name, kind, opening, order: S.payments.length, archived: false }; S.payments.push(p); }
+  const cardLast4 = [...new Set(($('#mCards').value.match(/\d{4}/g) || []))]; // fiş okuturken kartı tanımak için
+  if (p) Object.assign(p, { name, kind, opening, cardLast4 });
+  else { p = { id: uid(), name, kind, opening, cardLast4, order: S.payments.length, archived: false }; S.payments.push(p); }
   await DB.put('payments', p);
   closeModal(); render();
 }

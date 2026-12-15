@@ -35,6 +35,12 @@ Sık yapılacak değişiklikler:
   yoksa en büyük * tutar), tarih ve firma adı ("Ekstre açıklaması"na) forma aktarılır, sonra fotoğraf atılır — hiçbir yerde
   saklanmaz, hiçbir yere gönderilmez. Firma adı daha önce bir kategoriyle kaydedildiyse kategori de önerilir.
   Okuma kuralları: `receipt.js` › `parseReceipt`.
+  - Okumadan önce fotoğraftaki fiş (en parlak kâğıt bölgesi) kırpılır; arka plan yazı sanılmasın.
+  - İki aşamalı okuma: normal okuma (tutar, firma); tarih veya kart eksikse seyrek metin modunda
+    ikinci okuma (bükük/eğri fişlerde tarih ve kart numarasını daha iyi yakalar).
+  - **Kart tanıma:** slipteki kart numarasının son 4 hanesi hangi hesaba tanımlıysa o seçilir
+    (POS cihazının bankası önemli değil). Son 4 haneler Ayarlar › Hesaplar'dan girilir ya da
+    ekstre yüklenince ekstredeki kart numaralarından (sanal kartlar dahil) otomatik öğrenilir.
 - **Kayıt**: tarih, tür (gider/gelir), tutar, ödeme türü, kategoriler (birden fazla), kişiler (birden fazla),
   notum, ekstre açıklaması (bankanın gösterdiği firma adı), kaynak
 - **Kişi**: harcamanın kimin için yapıldığı; kategoriden bağımsız ("Kişisel bakım" + "Filiz").

@@ -100,7 +100,9 @@ const PARSERS = [
         }
         out.push(row);
       }
-      return { statementDate, lines: out };
+      // Ekstredeki kart numaralarının son 4 hanesi (ana kart + sanal kartlar): "5269 11** **** 1234"
+      const cards = [...new Set([...text.matchAll(/\d{4}\s?\d{2}\*{2}\s?\*{4}\s?(\d{4})/g)].map(m => m[1]))];
+      return { statementDate, lines: out, cards };
     },
   },
   // Kuveyt Türk okuyucusu örnek ekstre gelince buraya eklenecek.
@@ -261,6 +263,7 @@ function viewImport() {
     <h2>Ekstre: ${esc(I.parser.name)}</h2>
     <p class="muted">Ekstre tarihi ${fmtDate(I.parsed.statementDate)} · ${I.rows.length} satır okundu.<br>
       İşaretli olanlar uygulanır, işaretsizler atlanır.</p>
+    ${I.parsed.cards?.length ? `<p class="muted">Ekstredeki kartlar (son 4 hane): ${I.parsed.cards.join(', ')}. Uygulayınca seçili hesaba kaydedilir; fiş okuturken kart buna göre tanınır.</p>` : ''}
     <label>Bu ekstre hangi ödeme türüne ait?
       <select data-imp="pay">${pays}</select></label>
 
@@ -316,6 +319,10 @@ async function applyImport() {
       S.transactions.push(t); changed.push(t); nNew++;
     }
   }
+  // Kart numaralarını hesaba öğret (fiş okuturken doğru kartı seçmek için)
+  const acc = payById(I.paymentId);
+  const newCards = (I.parsed.cards || []).filter(c => !(acc.cardLast4 ||= []).includes(c));
+  if (newCards.length) { acc.cardLast4.push(...newCards); await DB.put('payments', acc); }
   await DB.putMany('transactions', changed);
   await saveMeta();
   const month = (I.parsed.statementDate || todayISO()).slice(0, 7);
