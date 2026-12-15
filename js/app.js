@@ -80,7 +80,7 @@ const DEFAULT_CATEGORIES = {
     ['Hediye'],
     ['Diğer'],
   ],
-  gelir: [['Maaş'], ['Ek gelir'], ['İade'], ['Diğer gelir']],
+  gelir: [['Maaş'], ['Ek gelir'], ['Diğer gelir']],
 };
 // [ad, tür]  tür: 'nakit' | 'banka' | 'kart' (kredi kartı)
 const DEFAULT_PAYMENTS = [['Nakit', 'nakit'], ['Enpara Kredi Kartı', 'kart'], ['Kuveyt Türk Kredi Kartı', 'kart'], ['Banka Kartı', 'banka']];
