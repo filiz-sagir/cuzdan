@@ -290,7 +290,7 @@ async function applyImport() {
     if (r.matchId) {
       const t = S.transactions.find(x => x.id === r.matchId);
       t.stmt = stmtInfo(r);
-      if (!t.bankNote) t.bankNote = r.desc;
+      t.bankNote = r.desc; // bankanın yazdığı metin esas alınır (fişten gelen firma adının yerine geçer)
       learnRule(t);
       changed.push(t); nMatch++;
     } else if (r.kind === 'odeme') {

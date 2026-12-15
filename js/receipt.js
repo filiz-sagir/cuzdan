@@ -84,11 +84,16 @@ function parseReceipt(text) {
     if (all.length) { amount = Math.max(...all); how = 'en büyük tutardan (emin değil)'; }
   }
 
-  // Tarih: 15.12.2026 / 15-12-2026 / 15/12/2026
+  // Tarih: 15.12.2026 / 15-12-2026 / 15/12/2026 / 15.12.26 / 5.12.2026
+  // (Okuma hatasında O→0, l/I→1 düzeltilir.) Bulunamazsa formdaki tarih (bugün) kalır.
   let date = null;
-  for (const m of text.matchAll(/(\d{2})\s?[./-]\s?(\d{2})\s?[./-]\s?(\d{4})/g)) {
-    const [, d, mo, y] = m;
-    if (+mo >= 1 && +mo <= 12 && +d >= 1 && +d <= 31 && +y >= 2000) { date = `${y}-${mo}-${d}`; break; }
+  const fixed = text.replace(/(?<=\d)[Oo](?=\d)|(?<=\d)[Oo]\b|\b[Oo](?=\d)/g, '0').replace(/(?<=\d)[lI]|[lI](?=\d)/g, '1');
+  for (const m of fixed.matchAll(/(?<!\d)(\d{1,2})\s?[./-]\s?(\d{1,2})\s?[./-]\s?(\d{4}|\d{2})(?!\d)/g)) {
+    let [, d, mo, y] = m;
+    if (y.length === 2) y = '20' + y;
+    if (+mo >= 1 && +mo <= 12 && +d >= 1 && +d <= 31 && +y >= 2000 && +y <= 2099) {
+      date = `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`; break;
+    }
   }
 
   // Firma: ilk satırlardan harf ağırlıklı olanı (fişin başında firma adı yazar)
@@ -143,9 +148,11 @@ async function scanReceipt(file) {
   if (d.type === 'transfer') d.type = 'gider';
   if (r.amount) { d.amount = r.amount.toFixed(2).replace('.', ','); filled.push(`Tutar: ${money(r.amount)} (${r.how})`); }
   if (r.date) { d.date = r.date; filled.push(`Tarih: ${r.date.split('-').reverse().join('.')}`); }
+  else filled.push(`Tarih okunamadı, formdaki tarih kaldı (${d.date.split('-').reverse().join('.')})`);
   if (r.merchant) {
     d.receiptMerchant = r.merchant; // kaydedince "bu firma → bu kategori" öğrenilsin
-    if (!d.note) { d.note = r.merchant; filled.push(`Firma → Notum: ${r.merchant}`); }
+    // Firma adı "Ekstre açıklaması"na yazılır; ekstre yüklenince bankanın yazdığıyla değiştirilir
+    if (!d.bankNote) { d.bankNote = r.merchant; filled.push(`Firma → Ekstre açıklaması: ${r.merchant}`); }
     const rule = !d.categoryIds.length && findRule(r.merchant);
     if (rule) {
       d.categoryIds = [...rule.categoryIds];

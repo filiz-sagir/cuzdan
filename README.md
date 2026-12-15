@@ -32,7 +32,7 @@ Sık yapılacak değişiklikler:
 - **Hesap** (ödeme türü): tür (nakit / banka / kredi kartı) ve başlangıç bakiyesi.
   Bakiye = başlangıç + gelirler − giderler ± transferler. Kartta eksi bakiye = borç.
 - **Fiş okutma:** Ekle › "Fiş okut". Fotoğraf telefonda yazıya çevrilir; tutar (önce TOPLAM satırı,
-  yoksa en büyük * tutar), tarih ve firma adı forma aktarılır, sonra fotoğraf atılır — hiçbir yerde
+  yoksa en büyük * tutar), tarih ve firma adı ("Ekstre açıklaması"na) forma aktarılır, sonra fotoğraf atılır — hiçbir yerde
   saklanmaz, hiçbir yere gönderilmez. Firma adı daha önce bir kategoriyle kaydedildiyse kategori de önerilir.
   Okuma kuralları: `receipt.js` › `parseReceipt`.
 - **Kayıt**: tarih, tür (gider/gelir), tutar, ödeme türü, kategoriler (birden fazla), kişiler (birden fazla),
@@ -47,6 +47,7 @@ Sık yapılacak değişiklikler:
 
 ## Ekstre yükleme
 Kayıtlar veya Ayarlar › "Kredi kartı ekstresi yükle". PDF telefonda okunur, hiçbir yere gönderilmez.
+- Eşleşen kaydın "Ekstre açıklaması" bankanın yazdığı metinle güncellenir (fişten gelen firma adının yerine).
 - **Eşleşme:** aynı ödeme türü + aynı tutar + tarih farkı en fazla 3 gün (`MATCH_DAYS`).
   Aynı tutarda birden fazla aday varsa onay ekranında seçtirilir.
 - **Onay ekranı:** Eşleşenler · Ekstrede var sende yok · Taksitler · Sende var ekstrede yok.
