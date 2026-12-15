@@ -219,7 +219,7 @@ async function scanReceipt(file) {
   d.fromReceipt = true;  // listede F işareti
   d.ocrText = r.text;    // formdaki F işaretine dokununca görünür
   if (d.type === 'transfer') d.type = 'gider';
-  if (r.amount) { d.amount = r.amount.toFixed(2).replace('.', ','); flash.push('#amount'); } else missing.push('Tutar');
+  if (r.amount) { d.amount = amountText(r.amount); flash.push('#amount'); } else missing.push('Tutar');
   if (r.date) { d.date = r.date; flash.push('#date'); } else missing.push('Tarih');
   if (r.merchant) {
     d.receiptMerchant = r.merchant; // kaydedince "bu firma → bu kategori" öğrenilsin

@@ -50,6 +50,11 @@ function parseAmount(str) {
   return Math.round(parseFloat(s) * 100) / 100;
 }
 
+// 1738.85 → "1.738,85" (tutar kutusu için)
+function amountText(n) {
+  return n == null || isNaN(n) ? '' : n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 function toast(msg, ms = 1800) {
   const t = $('#toast');
   t.textContent = msg;
@@ -219,7 +224,14 @@ async function loadAll() {
 const VIEWS = { add: viewAdd, list: viewList, report: viewReport, settings: viewSettings };
 function render() {
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === S.tab));
+  // Yatay kayan seçim satırları: yeniden çizimde kaydırma konumu korunur
+  const scroll = {};
+  document.querySelectorAll('[data-row]').forEach(r => { scroll[r.dataset.row] = r.scrollLeft; });
   $('#view').innerHTML = VIEWS[S.tab]();
+  document.querySelectorAll('[data-row]').forEach(r => {
+    if (r.dataset.row in scroll) r.scrollLeft = scroll[r.dataset.row];
+    else { const on = r.querySelector('.chip.on, .chip.part'); if (on) r.scrollLeft = on.offsetLeft - r.offsetLeft - 16; }
+  });
   if (S.tab !== 'add') loadXLSX(); // paylaşım hızlı olsun diye önceden yükle
   hydratePhotos(); // fotoğraf küçük resimlerini doldur (photos.js)
 }
@@ -259,23 +271,20 @@ function viewAdd() {
   const pays = activePayments().map(p =>
     `<button class="chip ${p.id === d.paymentId ? 'on' : ''}" data-act="pay" data-id="${p.id}">${esc(p.name)}</button>`).join('');
 
-  // Seçili kategoriler (en üstte, dokununca kaldırılır)
-  const selected = d.categoryIds.map(id =>
-    `<button class="pill" data-act="unsel" data-id="${id}">${esc(catPath(id))} ✕</button>`).join('');
-
   // Kök kategoriler + açılmış olan dalın alt seviyeleri
   const catChip = (c) => {
     const hasKids = childrenOf(c.id, d.type).length > 0;
     const on = d.categoryIds.includes(c.id);
     const part = d.categoryIds.some(id => isAncestor(c.id, id)); // altından biri seçili
     const open = d.expanded && (d.expanded === c.id || isAncestor(c.id, d.expanded));
-    return `<button class="chip ${on ? 'on' : ''} ${part ? 'part' : ''} ${open ? 'open' : ''}" data-act="cat" data-id="${c.id}">${esc(c.name)}${hasKids ? ' ▾' : ''}</button>`;
+    const pick = part && !open ? d.categoryIds.find(id => isAncestor(c.id, id)) : null;
+    return `<button class="chip ${on ? 'on' : ''} ${part ? 'part' : ''} ${open ? 'open' : ''}" data-act="cat" data-id="${c.id}">${esc(c.name)}${pick ? ` › ${esc(catById(pick)?.name || '')}` : ''}${hasKids ? ' <i>▾</i>' : ''}</button>`;
   };
-  let rows = `<div class="chips">${childrenOf(null, d.type).map(catChip).join('')}</div>`;
+  let rows = `<div class="chips" data-row="cat">${childrenOf(null, d.type).map(catChip).join('')}</div>`;
   if (d.expanded && catById(d.expanded)) {
     for (const node of ancestors(d.expanded)) {
       const kids = childrenOf(node.id, d.type);
-      if (kids.length) rows += `<div class="chips sub"><span class="sublabel">${esc(node.name)} ›</span>${kids.map(catChip).join('')}</div>`;
+      if (kids.length) rows += `<div class="chips sub" data-row="sub-${node.id}"><span class="sublabel">${esc(node.name)} ›</span>${kids.map(catChip).join('')}</div>`;
     }
   }
 
@@ -285,28 +294,30 @@ function viewAdd() {
   const toChips = activePayments().filter(p => p.id !== d.paymentId).map(p =>
     `<button class="chip ${p.id === d.toId ? 'on' : ''}" data-act="payTo" data-id="${p.id}">${esc(p.name)}</button>`).join('');
 
+  const badges = d.id || d.fromReceipt ? sourceBadges({ ...(S.transactions.find(t => t.id === d.id) || {}), fromReceipt: d.fromReceipt }) : '';
+  const src = badges ? `<div class="srcline" data-act="ocrText">${badges}</div>` : '';
   const body = d.type === 'transfer' ? `
     <h3>Nereden</h3>
-    <div class="chips">${pays}</div>
+    <div class="chips" data-row="pay">${pays}</div>
     <h3>Nereye</h3>
-    <div class="chips">${toChips}</div>
+    <div class="chips" data-row="to">${toChips}</div>
+    ${src}
   ` : `
     <h3>${d.type === 'gelir' ? 'Hangi Hesaba' : 'Ödeme Türü'}</h3>
-    <div class="chips">${pays}</div>
+    <div class="chips" data-row="pay">${pays}</div>
+    ${src}
 
     <h3>Kategori</h3>
-    ${selected ? `<div class="selected">${selected}</div>` : ''}
     ${rows}
 
     <h3>Kişi</h3>
-    ${persons ? `<div class="chips">${persons}</div>`
+    ${persons ? `<div class="chips" data-row="person">${persons}</div>`
       : `<p class="muted"><a href="#" data-act="goPersons">Kişi Ekle</a></p>`}
   `;
 
   const backupWarn = backupReminder();
   return `
   <section class="add">
-    ${d.id || d.fromReceipt ? `<div class="srcline" data-act="ocrText">${sourceBadges({ ...(S.transactions.find(t => t.id === d.id) || {}), fromReceipt: d.fromReceipt })}</div>` : ''}
     ${backupWarn}
     <div class="seg">
       <button class="${d.type === 'gider' ? 'on gider' : ''}" data-act="type" data-v="gider">Gider</button>
@@ -416,7 +427,7 @@ function editTransaction(id) {
   const t = S.transactions.find(x => x.id === id);
   if (!t) return;
   S.draft = {
-    id: t.id, type: t.type, amount: String(t.amount).replace('.', ','), paymentId: t.paymentId, toId: t.toId || null,
+    id: t.id, type: t.type, amount: amountText(t.amount), paymentId: t.paymentId, toId: t.toId || null,
     photoIds: [...(t.photoIds || [])],
     categoryIds: [...t.categoryIds], personIds: [...(t.personIds || [])], expanded: t.categoryIds[0] || null,
     date: t.date, note: t.note || '', bankNote: t.bankNote || '', fromReceipt: t.fromReceipt,
@@ -975,6 +986,12 @@ document.addEventListener('change', (e) => {
 // Arama kutusu: yazdıkça sadece liste yenilenir (klavye kapanmasın diye)
 document.addEventListener('input', (e) => {
   if (e.target.id === 'fq') { S.filter.q = e.target.value; $('#listbody').innerHTML = listBody(); hydratePhotos(); }
+});
+// Tutar kutusundan çıkınca binlik ayraçla yaz: 1738,85 → 1.738,85
+document.addEventListener('focusout', (e) => {
+  if (e.target.id !== 'amount') return;
+  const n = parseAmount(e.target.value);
+  if (!isNaN(n)) { e.target.value = amountText(n); if (S.draft) S.draft.amount = e.target.value; }
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && S.tab === 'add' && ['amount', 'note', 'bankNote'].includes(e.target.id)) { e.preventDefault(); saveDraft(); }

@@ -178,3 +178,19 @@ label.check input { width: 20px; height: 20px; accent-color: var(--accent); }
 [hidden] { display: none !important; }
 .scanbtn { background: none; border: 0; }
 .scanbtn svg { width: 30px; height: 30px; }
+
+/* ----- Seçim satırları: tek satır, yana kayar ----- */
+.add .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 2px 16px;
+  scroll-padding: 16px; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 28px), transparent); }
+.add .chips::-webkit-scrollbar { display: none; }
+.add .chips .chip { flex: none; white-space: nowrap; padding: 8px 13px; font-size: 15px; }
+.add .chip i { font-style: normal; font-size: 11px; opacity: .7; }
+.add .chips.sub { margin: 8px -16px 0; padding: 8px 16px; background: none; border: 0; border-radius: 0; align-items: center; }
+.add .chips.sub .sublabel { width: auto; flex: none; white-space: nowrap; }
+.add h3 { margin-bottom: 8px; }
+.add .srcline { margin: 10px 0 0; display: flex; gap: 6px; }
+
+/* ----- iPhone'da tarih kutusu taşmasın ----- */
+input[type=date] { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; min-height: 44px; }
+input[type=date]::-webkit-date-and-time-value { text-align: left; }
+a { color: var(--accent); }
