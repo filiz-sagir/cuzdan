@@ -108,11 +108,22 @@ const payById = (id) => S.payments.find(p => p.id === id);
 const personById = (id) => S.persons.find(p => p.id === id);
 const activePersons = () => S.persons.filter(p => !p.archived).sort((a, b) => a.order - b.order);
 const personNames = (t) => (t.personIds || []).map(id => personById(id)?.name || '?').join(', ');
-// Kişi özetinde tutar, seçili kişiler arasında EŞİT bölünür. Kişi seçilmemişse "Ortak" sayılır.
+// Kaydın kalemleri: bölünmüş fişte her kalem ayrı tutar/kategori/kişi; bölünmemişse tek kalem.
+function parts(t) {
+  if (t.splits?.length) return t.splits;
+  return [{ amount: t.amount, categoryId: t.categoryIds[0] || null, personIds: t.personIds || [] }];
+}
+// Kalemlerden özet: fn(kalem) → grup adı
+const partShares = (fn) => (t) => parts(t).map(p => [fn(p.categoryId), p.amount]);
+const rootName = (id) => id ? rootOf(id)?.name || '?' : 'Kategorisiz';
+const pathName = (id) => id ? catPath(id) : 'Kategorisiz';
+// Kişi özetinde her kalemin tutarı, o kalemin kişileri arasında EŞİT bölünür. Kişi yoksa "Ortak".
 function personShares(t) {
-  const ids = t.personIds || [];
-  if (!ids.length) return [['Ortak (kişi seçilmemiş)', t.amount]];
-  return ids.map(id => [personById(id)?.name || '?', t.amount / ids.length]);
+  return parts(t).flatMap(p => {
+    const ids = p.personIds || [];
+    if (!ids.length) return [['Ortak', p.amount]];
+    return ids.map(id => [personById(id)?.name || '?', p.amount / ids.length]);
+  });
 }
 const childrenOf = (parentId, type, includeArchived = false) => S.categories
   .filter(c => c.parentId === parentId && c.type === type && (includeArchived || !c.archived))
@@ -156,8 +167,8 @@ function merchantKey(desc) {
 // Öğrenilen kurallar: firma → kategori/kişi. Ekstre açıklaması olan bir kayıt kaydedildikçe güncellenir.
 function learnRule(t) {
   const key = merchantKey(t.bankNote);
-  if (!key || !t.categoryIds.length) return;
-  (S.meta.rules ||= {})[key] = { categoryIds: [...t.categoryIds], personIds: [...(t.personIds || [])] };
+  if (!key || !t.categoryIds.length || t.splits?.length) return;
+  (S.meta.rules ||= {})[key] = { categoryIds: [t.categoryIds[0]], personIds: [...(t.personIds || [])] };
 }
 function findRule(desc) {
   const key = merchantKey(desc), rules = S.meta.rules || {};
@@ -284,21 +295,27 @@ function viewAdd() {
   const pays = activePayments().map(p =>
     `<button class="chip ${p.id === d.paymentId ? 'on' : ''}" data-act="pay" data-id="${p.id}">${esc(p.name)}</button>`).join('');
 
-  // Kök kategoriler + açılmış olan dalın alt seviyeleri
-  const catChip = (c) => {
-    const hasKids = childrenOf(c.id, d.type).length > 0;
-    const on = d.categoryIds.includes(c.id);
-    const part = d.categoryIds.some(id => isAncestor(c.id, id)); // altından biri seçili
-    const open = d.expanded && (d.expanded === c.id || isAncestor(c.id, d.expanded));
-    const pick = part && !open ? d.categoryIds.find(id => isAncestor(c.id, id)) : null;
-    return `<button class="chip ${on ? 'on' : ''} ${part ? 'part' : ''} ${open ? 'open' : ''}" data-act="cat" data-id="${c.id}">${esc(c.name)}${pick ? ` › ${esc(catById(pick)?.name || '')}` : ''}${hasKids ? ' <i>▾</i>' : ''}</button>`;
-  };
-  let rows = `<div class="chips" data-row="cat">${childrenOf(null, d.type).map(catChip).join('')}</div>`;
-  if (d.expanded && catById(d.expanded)) {
-    for (const node of ancestors(d.expanded)) {
-      const kids = childrenOf(node.id, d.type);
-      if (kids.length) rows += `<div class="chips sub" data-row="sub-${node.id}"><span class="sublabel">${esc(node.name)} ›</span>${kids.map(catChip).join('')}</div>`;
-    }
+  // Kategori: tek seçim kutusu. "Böl" ile fiş kalemlere ayrılır (her kalem ayrı kategori/kişi).
+  const personOpts = (sel) => `<option value="">Kişi</option>` + activePersons().map(p =>
+    `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+  let catBlock;
+  if (d.splits) {
+    const rest = splitRest(d);
+    const n = d.splits.length;
+    catBlock = `<h3 class="hrow">Kalemler <button class="mini" data-act="splitOff">Birleştir</button></h3>
+      <div class="splits">${d.splits.map((l, i) => `
+        <div class="splitline">
+          ${i < n - 1
+            ? `<input class="splitamt" data-i="${i}" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(l.amount)}">`
+            : `<output id="splitRest" class="splitamt ${rest < 0 ? 'bad' : ''}">${amountText(rest)}</output>`}
+          <select class="sel splitcat" data-i="${i}">${catOptions(d.type, l.categoryId)}</select>
+          ${activePersons().length ? `<select class="sel splitper" data-i="${i}">${personOpts(l.personId)}</select>` : ''}
+          <button class="x" data-act="splitDel" data-i="${i}" aria-label="Sil">✕</button>
+        </div>`).join('')}</div>
+      <button class="ghost wide" data-act="splitAdd">＋ Kalem</button>`;
+  } else {
+    catBlock = `<h3 class="hrow">Kategori <button class="mini" data-act="splitOn">Böl</button></h3>
+      <select id="cat" class="sel">${catOptions(d.type, d.categoryIds[0])}</select>`;
   }
 
   const persons = activePersons().map(p =>
@@ -320,12 +337,11 @@ function viewAdd() {
     <div class="chips" data-row="pay">${pays}</div>
     ${src}
 
-    <h3>Kategori</h3>
-    ${rows}
+    ${catBlock}
 
-    <h3>Kişi</h3>
+    ${d.splits ? '' : `<h3>Kişi</h3>
     ${persons ? `<div class="chips" data-row="person">${persons}</div>`
-      : `<p class="muted"><a href="#" data-act="goPersons">Kişi Ekle</a></p>`}
+      : `<p class="muted"><a href="#" data-act="goPersons">Kişi Ekle</a></p>`}`}
   `;
 
   const backupWarn = backupReminder();
@@ -376,18 +392,24 @@ function backupReminder() {
     Veriler sadece bu telefonda. Yedek almak için dokun.</div>`;
 }
 
-function toggleCategory(id) {
-  const d = S.draft;
-  if (d.categoryIds.includes(id)) {
-    if (d.expanded !== id && childrenOf(id, d.type).length) { d.expanded = id; return; }
-    d.categoryIds = d.categoryIds.filter(x => x !== id);
-    d.expanded = catById(id)?.parentId || null;
-  } else {
-    // Bir alt kategori seçilince onun üst kategorisi (ve tersi) seçimden düşer: alt, üstü zaten kapsar.
-    d.categoryIds = d.categoryIds.filter(x => !isAncestor(x, id) && !isAncestor(id, x));
-    d.categoryIds.push(id);
-    d.expanded = id;
-  }
+// Kategori seçenekleri: "Ev", "Ev › Kira" ... (arşivlenmiş ama seçili olan da görünür)
+function catOptions(type, selected, emptyLabel = 'Kategori Seç') {
+  const out = [];
+  const walk = (parent, prefix) => childrenOf(parent, type).forEach(c => {
+    const label = prefix ? `${prefix} › ${c.name}` : c.name;
+    out.push(`<option value="${c.id}" ${c.id === selected ? 'selected' : ''}>${esc(label)}</option>`);
+    walk(c.id, label);
+  });
+  walk(null, '');
+  if (selected && !out.some(o => o.includes(`"${selected}"`))) out.unshift(`<option value="${selected}" selected>${esc(catPath(selected))}</option>`);
+  return `<option value="">${emptyLabel}</option>` + out.join('');
+}
+
+// Bölünmüş fişte son kalem = toplam − diğer kalemler
+function splitRest(d) {
+  const total = Math.abs(parseAmount(d.amount) || 0);
+  const others = d.splits.slice(0, -1).reduce((a, l) => a + Math.abs(parseAmount(l.amount) || 0), 0);
+  return Math.round((total - others) * 100) / 100;
 }
 
 async function saveDraft() {
@@ -400,6 +422,14 @@ async function saveDraft() {
   const isTransfer = d.type === 'transfer';
   if (isTransfer && (!d.toId || d.toId === d.paymentId)) { toast('Nereye gideceğini seç'); return; }
   if (isTransfer && amount < 0) { toast('Transfer tutarı eksi olamaz'); return; }
+  let splits;
+  if (!isTransfer && d.splits) {
+    const sign = amount < 0 ? -1 : 1;
+    const rest = splitRest(d);
+    const amts = d.splits.map((l, i) => i < d.splits.length - 1 ? Math.abs(parseAmount(l.amount) || 0) : rest);
+    if (amts.some(a => a <= 0)) { toast(rest <= 0 ? 'Kalemler Toplamı Aşıyor' : 'Kalem Tutarı Gir'); return; }
+    splits = d.splits.map((l, i) => ({ amount: sign * amts[i], categoryId: l.categoryId || null, personIds: l.personId ? [l.personId] : [] }));
+  }
   const existing = d.id ? S.transactions.find(t => t.id === d.id) : null;
   const t = {
     id: d.id || uid(),
@@ -408,8 +438,9 @@ async function saveDraft() {
     amount,
     paymentId: d.paymentId,
     toId: isTransfer ? d.toId : undefined,
-    categoryIds: isTransfer ? [] : [...d.categoryIds],
-    personIds: isTransfer ? [] : [...d.personIds],
+    categoryIds: isTransfer ? [] : splits ? [...new Set(splits.map(x => x.categoryId).filter(Boolean))] : d.categoryIds.slice(0, 1),
+    personIds: isTransfer ? [] : splits ? [...new Set(splits.flatMap(x => x.personIds))] : [...d.personIds],
+    splits,
     photoIds: [...d.photoIds],
     note: (d.note || '').trim(),
     bankNote: (d.bankNote || '').trim(),
@@ -434,6 +465,7 @@ function readDraftInputs() {
   const d = S.draft;
   if (!d) return;
   if ($('#amount')) d.amount = $('#amount').value;
+  document.querySelectorAll('input.splitamt').forEach(el => { d.splits[+el.dataset.i].amount = el.value; });
   if ($('#date')) d.date = $('#date').value;
   if ($('#note')) d.note = $('#note').value;
   if ($('#bankNote')) d.bankNote = $('#bankNote').value;
@@ -445,7 +477,8 @@ function editTransaction(id) {
   S.draft = {
     id: t.id, type: t.type, amount: amountText(Math.abs(t.amount)), refund: t.type === 'gider' && t.amount < 0, paymentId: t.paymentId, toId: t.toId || null,
     photoIds: [...(t.photoIds || [])],
-    categoryIds: [...t.categoryIds], personIds: [...(t.personIds || [])], expanded: t.categoryIds[0] || null,
+    categoryIds: [...t.categoryIds], personIds: [...(t.personIds || [])],
+    splits: t.splits?.length ? t.splits.map(x => ({ amount: amountText(Math.abs(x.amount)), categoryId: x.categoryId || '', personId: x.personIds?.[0] || '' })) : null,
     date: t.date, note: t.note || '', bankNote: t.bankNote || '', fromReceipt: t.fromReceipt,
   };
   go('add');
@@ -473,6 +506,7 @@ const isRefund = (t) => t.type === 'gider' && t.amount < 0; // iade: eksi gider
 const signed = (t) => t.type === 'gider' ? -t.amount : t.amount;
 const txTitle = (t) => t.type === 'transfer'
   ? `${payById(t.paymentId)?.name || '?'} → ${payById(t.toId)?.name || '?'}`
+  : t.splits?.length ? `${pathName(t.splits[0].categoryId)} +${t.splits.length - 1}`
   : t.categoryIds.length ? t.categoryIds.map(catPath).join(', ') : 'Kategorisiz';
 
 // ---------- Filtreler ----------
@@ -599,7 +633,7 @@ function viewReport() {
   const list = txOfMonth(S.month);
   const gider = list.filter(t => t.type === 'gider');
   const tot = totals(list);
-  const byCat = groupSum(gider, t => t.categoryIds[0] ? rootOf(t.categoryIds[0])?.name || '?' : 'Kategorisiz');
+  const byCat = splitSum(gider, partShares(rootName));
   const byPay = groupSum(gider, t => payById(t.paymentId)?.name || '?');
   const byPerson = splitSum(gider, personShares);
 
@@ -868,22 +902,20 @@ function buildWorkbook(list) {
   const wb = XLSX.utils.book_new();
   const sorted = [...list].sort((a, b) => a.date.localeCompare(b.date));
 
-  // 1) İşlemler — her satır bir kayıt
-  const maxExtra = Math.max(0, ...sorted.map(t => t.categoryIds.length - 1));
-  const head = ['Tarih', 'Ay', 'Tür', 'Tutar', 'İşaretli Tutar', 'Hesap / Ödeme Türü', 'Hedef Hesap (transfer)', 'Ana Kategori', 'Kategori (tam yol)'];
-  for (let i = 0; i < maxExtra; i++) head.push(`Ek Kategori ${i + 1}`);
-  head.push('Kişiler', 'Notum', 'Ekstre Açıklaması', 'Durum', 'Fişten Okundu');
-  const rows = [head, ...sorted.map(t => {
-    const [first, ...rest] = t.categoryIds;
-    // Transferin işaretli tutarı 0: gelir/gider toplamını değiştirmez
-    const r = [new Date(t.date + 'T12:00:00'), t.date.slice(0, 7), TYPE_LABEL[t.type],
-      t.amount, t.type === 'transfer' ? 0 : signed(t), payById(t.paymentId)?.name || '', payById(t.toId)?.name || '',
-      first ? rootOf(first)?.name || '' : '', first ? catPath(first) : ''];
-    for (let i = 0; i < maxExtra; i++) r.push(rest[i] ? catPath(rest[i]) : '');
-    r.push(personNames(t), t.note || '', t.bankNote || '', statusOf(t), t.fromReceipt ? 'Evet' : '');
-    return r;
+  // 1) İşlemler — her satır bir kalem (bölünmemiş kayıt tek satır). Tutar sütunları toplanabilir.
+  const head = ['Tarih', 'Ay', 'Tür', 'Tutar', 'İşaretli Tutar', 'Hesap / Ödeme Türü', 'Hedef Hesap', 'Ana Kategori', 'Kategori',
+    'Kişiler', 'Notum', 'Ekstre Açıklaması', 'Durum', 'Fişten Okundu', 'Kalem', 'Kayıt Tutarı'];
+  const rows = [head, ...sorted.flatMap(t => {
+    const ps = t.type === 'transfer' ? [{ amount: t.amount, categoryId: null, personIds: [] }] : parts(t);
+    return ps.map((p, i) => [new Date(t.date + 'T12:00:00'), t.date.slice(0, 7), TYPE_LABEL[t.type],
+      // Transferin işaretli tutarı 0: gelir/gider toplamını değiştirmez
+      p.amount, t.type === 'transfer' ? 0 : t.type === 'gider' ? -p.amount : p.amount,
+      payById(t.paymentId)?.name || '', payById(t.toId)?.name || '',
+      p.categoryId ? rootOf(p.categoryId)?.name || '' : '', p.categoryId ? catPath(p.categoryId) : '',
+      (p.personIds || []).map(id => personById(id)?.name || '?').join(', '), t.note || '', t.bankNote || '', statusOf(t),
+      t.fromReceipt ? 'Evet' : '', ps.length > 1 ? `${i + 1}/${ps.length}` : '', t.amount]);
   })];
-  XLSX.utils.book_append_sheet(wb, sheetFrom(rows, [11, 9, 9, 12, 13, 22, 22, 16, 30, ...Array(maxExtra).fill(24), 18, 30, 30, 20, 13], [3, 4], [0]), 'İşlemler');
+  XLSX.utils.book_append_sheet(wb, sheetFrom(rows, [11, 9, 9, 12, 13, 22, 22, 16, 30, 18, 30, 30, 20, 13, 7, 12], [3, 4, 15], [0]), 'İşlemler');
 
   // 2) Aylık özet
   const months = [...new Set(sorted.map(t => t.date.slice(0, 7)))].sort();
@@ -905,8 +937,8 @@ function buildWorkbook(list) {
       })];
     return sheetFrom(prow, [30, ...months.map(() => 14), 14], Array.from({ length: months.length + 1 }, (_, i) => i + 1));
   };
-  XLSX.utils.book_append_sheet(wb, pivot(t => t.categoryIds[0] ? rootOf(t.categoryIds[0])?.name || '?' : 'Kategorisiz', 'Ana Kategori'), 'Kategori Özeti');
-  XLSX.utils.book_append_sheet(wb, pivot(t => t.categoryIds[0] ? catPath(t.categoryIds[0]) : 'Kategorisiz', 'Kategori'), 'Alt Kategori Özeti');
+  XLSX.utils.book_append_sheet(wb, pivot(null, 'Ana Kategori', partShares(rootName)), 'Kategori Özeti');
+  XLSX.utils.book_append_sheet(wb, pivot(null, 'Kategori', partShares(pathName)), 'Alt Kategori Özeti');
   XLSX.utils.book_append_sheet(wb, pivot(null, 'Kişi', personShares), 'Kişi Özeti');
   XLSX.utils.book_append_sheet(wb, pivot(t => payById(t.paymentId)?.name || '?', 'Ödeme Türü'), 'Ödeme Türü Özeti');
 
@@ -964,7 +996,25 @@ async function restore(file) {
 // ---------------------------------------------------------------------
 const actions = {
   refund: () => { readDraftInputs(); S.draft.refund = !S.draft.refund; render(); },
-  type: (el) => { readDraftInputs(); S.draft.type = el.dataset.v; S.draft.categoryIds = []; S.draft.expanded = null; render(); },
+  type: (el) => { readDraftInputs(); S.draft.type = el.dataset.v; S.draft.categoryIds = []; S.draft.splits = null; render(); },
+  splitOn: () => {
+    readDraftInputs(); const d = S.draft;
+    d.splits = [{ amount: '', categoryId: d.categoryIds[0] || '', personId: d.personIds[0] || '' }, { amount: '', categoryId: '', personId: '' }];
+    render(); setTimeout(() => $('input.splitamt')?.focus(), 50);
+  },
+  splitOff: () => {
+    readDraftInputs(); const d = S.draft;
+    d.categoryIds = d.splits[0]?.categoryId ? [d.splits[0].categoryId] : [];
+    d.personIds = [...new Set(d.splits.map(l => l.personId).filter(Boolean))];
+    d.splits = null; render();
+  },
+  splitAdd: () => { readDraftInputs(); S.draft.splits.push({ amount: '', categoryId: '', personId: '' }); render(); },
+  splitDel: (el) => {
+    readDraftInputs(); const d = S.draft;
+    d.splits.splice(+el.dataset.i, 1);
+    if (d.splits.length < 2) return actions.splitOff();
+    render();
+  },
   pay: (el) => { readDraftInputs(); S.draft.paymentId = el.dataset.id; if (S.draft.toId === el.dataset.id) S.draft.toId = null; render(); },
   payTo: (el) => { readDraftInputs(); S.draft.toId = el.dataset.id; render(); },
   filterOpen: () => filterForm(),
@@ -983,10 +1033,8 @@ const actions = {
     render();
   },
   goPersons: () => { readDraftInputs(); go('settings'); setTimeout(() => $('#persons')?.scrollIntoView(), 50); },
-  cat: (el) => { readDraftInputs(); toggleCategory(el.dataset.id); render(); },
   balFix: (el) => { readDraftInputs?.(); balFixForm(payById(el.dataset.id)); },
   balFixSave: (el) => balFixSave(el.dataset.id),
-  unsel: (el) => { readDraftInputs(); S.draft.categoryIds = S.draft.categoryIds.filter(x => x !== el.dataset.id); render(); },
   save: () => saveDraft(),
   cancelEdit: () => { S.draft = newDraft(); go('list'); },
   delete: () => deleteTransaction(S.draft.id),
@@ -1024,10 +1072,19 @@ document.addEventListener('click', (e) => {
   if (el && actions[el.dataset.act]) actions[el.dataset.act](el);
 });
 document.addEventListener('change', (e) => {
+  const el = e.target, d = S.draft;
+  if (el.id === 'cat') d.categoryIds = el.value ? [el.value] : [];
+  if (el.classList.contains('splitcat')) d.splits[+el.dataset.i].categoryId = el.value;
+  if (el.classList.contains('splitper')) d.splits[+el.dataset.i].personId = el.value;
   if (e.target.id === 'restoreFile' && e.target.files[0]) restore(e.target.files[0]);
 });
 // Arama kutusu: yazdıkça sadece liste yenilenir (klavye kapanmasın diye)
 document.addEventListener('input', (e) => {
+  if (S.draft?.splits && (e.target.id === 'amount' || e.target.classList.contains('splitamt'))) {
+    readDraftInputs();
+    const rest = splitRest(S.draft), out = $('#splitRest');
+    if (out) { out.textContent = amountText(rest); out.classList.toggle('bad', rest < 0); }
+  }
   if (e.target.id === 'fq') { S.filter.q = e.target.value; $('#listbody').innerHTML = listBody(); hydratePhotos(); }
 });
 // Tutar kutusundan çıkınca binlik ayraçla yaz: 1738,85 → 1.738,85

@@ -225,9 +225,9 @@ async function scanReceipt(file) {
     d.receiptMerchant = r.merchant; // kaydedince "bu firma → bu kategori" öğrenilsin
     // Firma adı "Ekstre Açıklaması"na yazılır; ekstre yüklenince bankanın yazdığıyla değiştirilir
     if (!d.bankNote) { d.bankNote = r.merchant; flash.push('#bankNote'); }
-    const rule = !d.categoryIds.length && findRule(r.merchant);
+    const rule = !d.categoryIds.length && !d.splits && findRule(r.merchant);
     if (rule) {
-      d.categoryIds = [...rule.categoryIds];
+      d.categoryIds = rule.categoryIds.slice(0, 1);
       if (!d.personIds.length) d.personIds = [...(rule.personIds || [])];
     }
   }

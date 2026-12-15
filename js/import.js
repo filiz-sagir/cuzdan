@@ -202,14 +202,6 @@ async function startImport(file) {
 // ---------------------------------------------------------------------
 const fmtDate = (iso) => iso ? iso.split('-').reverse().join('.') : '';
 
-function catOptions(selected) {
-  const opts = S.categories.filter(c => c.type === 'gider' && !c.archived)
-    .map(c => ({ id: c.id, path: catPath(c.id) }))
-    .sort((a, b) => a.path.localeCompare(b.path, 'tr'));
-  return `<option value="">— Kategorisiz —</option>` +
-    opts.map(o => `<option value="${o.id}" ${o.id === selected ? 'selected' : ''}>${esc(o.path)}</option>`).join('');
-}
-
 function impRow(r, i, extra = '') {
   const amt = `<span class="impamt ${r.amount < 0 ? 'neg' : ''}">${r.amount < 0 ? '+' : ''}${money(Math.abs(r.amount))}</span>`;
   return `<label class="improw">
@@ -242,10 +234,10 @@ function viewImport() {
     return impRow(r, idx(r), mine(t) + choose);
   }).join('');
   const freshHtml = fresh.map(r => impRow(r, idx(r),
-    `<select data-imp="cat" data-i="${idx(r)}">${catOptions(r.catId)}</select>`)).join('');
+    `<select data-imp="cat" data-i="${idx(r)}">${catOptions('gider', r.catId, 'Kategorisiz')}</select>`)).join('');
   const taksitHtml = taksit.map(r => impRow(r, idx(r), r.fullMatch
     ? `<div class="impmine">Alışverişin tamamını girmişsin (${fmtDate(r.fullMatch.date)} · ${money(r.fullMatch.amount)}), bu yüzden işaretli değil.</div>`
-    : `<select data-imp="cat" data-i="${idx(r)}">${catOptions(r.catId)}</select>`)).join('');
+    : `<select data-imp="cat" data-i="${idx(r)}">${catOptions('gider', r.catId, 'Kategorisiz')}</select>`)).join('');
   const orphanHtml = I.orphans.map(t => `<div class="improw"><div class="impmain">
       <div class="impdesc">${esc(txTitle(t))}</div><div class="txsub">${fmtDate(t.date)}${t.note ? ' · ' + esc(t.note) : ''}</div>
     </div><span class="impamt">${money(t.amount)}</span></div>`).join('');
@@ -313,7 +305,7 @@ async function applyImport() {
       const sameAsRule = r.rule && r.rule.categoryIds[0] === r.catId;
       const t = {
         id: uid(), date: r.date, type: 'gider', amount: r.amount, paymentId: I.paymentId,
-        categoryIds: r.catId ? (sameAsRule ? [...r.rule.categoryIds] : [r.catId]) : [],
+        categoryIds: r.catId ? [r.catId] : [],
         photoIds: [],
         personIds: sameAsRule ? [...(r.rule.personIds || [])] : [],
         note: '',

@@ -215,3 +215,22 @@ a { color: var(--accent); }
 .refundbtn span { font-size: 10px; margin-top: 3px; }
 .refundbtn.on { background: var(--iade); color: #fff; }
 .amountrow:has(.amount.iade) .amount { border-color: color-mix(in srgb, var(--iade) 45%, transparent); }
+
+/* ----- Kategori seçim kutusu ve fiş kalemleri ----- */
+.sel { display: block; width: 100%; min-width: 0; padding: 12px 36px 12px 14px; font-size: 16px; border: 1px solid var(--line);
+  border-radius: var(--radius); background: var(--card) no-repeat right 14px center / 12px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%239aa1ab' stroke-width='2'/%3E%3C/svg%3E");
+  -webkit-appearance: none; appearance: none; color: var(--text); }
+.hrow { display: flex; align-items: center; justify-content: space-between; }
+.mini { font-size: 14px; font-weight: 600; color: var(--accent); padding: 4px 2px; }
+.splits { display: flex; flex-direction: column; gap: 10px; }
+.splitline { display: grid; grid-template-columns: 96px 1fr 28px; gap: 6px; align-items: center;
+  padding: 8px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+.splitline .splitamt { grid-row: span 2; width: 100%; padding: 10px 8px; font-size: 17px; font-weight: 600; text-align: right;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.splitline output.splitamt { color: var(--muted); }
+.splitline output.splitamt.bad { color: var(--gider); }
+.splitline .sel { padding: 8px 30px 8px 10px; font-size: 15px; background-position: right 10px center; }
+.splitline .splitper { grid-column: 2; }
+.splitline .x { grid-column: 3; grid-row: 1 / span 2; color: var(--muted); font-size: 16px; }
+.add .ghost.wide { margin-top: 10px; }

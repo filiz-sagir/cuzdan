@@ -90,3 +90,8 @@ Geçmişe "fark gideri" yazılmaz (raporları bozar). Bunun yerine hesabın baş
 
 - **Ekstreyle:** Ekstre yüklerken "Kart Borcunu Ekstreyle Eşitle" işaretliyse, ekstre tarihindeki borç ekstredeki borca eşitlenir. Sonraki ekstreye kalan harcamalar hesaba katılmaz. Aynı ekstreyi tekrar yüklemek de eşitler.
 - **Elle:** Ayarlar › Hesaplar › ✎ › Bakiyeyi Eşitle. Gerçek borcu/bakiyeyi ve tarihini yaz.
+
+## Fişi kalemlere bölme
+
+Her kayıt tek kategori seçer. Bir fiş farklı kategorilere aitse Ekle › Kategori › **Böl**: her kalem için tutar, kategori ve kişi seçilir; son kalem toplamdan kalanı alır.
+Kayıt tek kalır (`splits` alanında kalemler), ekstre/slip eşleşmesi toplam tutarla yapılır. Raporlar ve Excel kalem bazında hesaplar; Excel'de her kalem ayrı satırdır ("Kalem" 1/3, "Kayıt Tutarı" sütunlarıyla).
