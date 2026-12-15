@@ -102,7 +102,10 @@ const PARSERS = [
       }
       // Ekstredeki kart numaralarının son 4 hanesi (ana kart + sanal kartlar): "5269 11** **** 1234"
       const cards = [...new Set([...text.matchAll(/\d{4}\s?\d{2}\*{2}\s?\*{4}\s?(\d{4})/g)].map(m => m[1]))];
-      return { statementDate, lines: out, cards };
+      // Ekstre borcu: kart bakiyesini ekstreyle eşitlemek için
+      const db = text.match(/Ekstre borcu\s*:?\s*(-?[\d.]+,\d{2})\s*TL/i);
+      const debt = db ? parseAmount(db[1]) : null;
+      return { statementDate, lines: out, cards, debt };
     },
   },
   // Kuveyt Türk okuyucusu örnek ekstre gelince buraya eklenecek.
@@ -189,6 +192,7 @@ async function startImport(file) {
   const pay = activePayments().find(p => parser.payHint.test(p.name)) || activePayments()[0];
   S.imp = { parser, parsed, paymentId: pay?.id, fileName: file.name };
   S.imp.fromId = defaultFrom(S.imp.paymentId);
+  S.imp.syncBalance = parsed.debt != null && !!parsed.statementDate;
   analyze(S.imp);
   go('import');
 }
@@ -273,6 +277,8 @@ function viewImport() {
     ${section(`Ekstrede Olmayanlar (${I.orphans.length})`, '', orphanHtml)}
     ${section(`Kart Ödemeleri (${payments.length})`, '', payHtml)}
     ${fromSel}
+    ${I.parsed.debt != null && I.parsed.statementDate ? `<label class="check"><input type="checkbox" data-imp="sync" ${I.syncBalance ? 'checked' : ''}>
+      Kart Borcunu Ekstreyle Eşitle · ${money(I.parsed.debt)}</label>` : ''}
     ${already.length ? `<p class="muted">Daha önce yüklenmiş ${already.length} satır tekrar eklenmedi.</p>` : ''}
 
     <div class="sticky"><button class="primary" data-act="impApply">Onayla</button></div>
@@ -324,11 +330,17 @@ async function applyImport() {
   const newCards = (I.parsed.cards || []).filter(c => !(acc.cardLast4 ||= []).includes(c));
   if (newCards.length) { acc.cardLast4.push(...newCards); await DB.put('payments', acc); }
   await DB.putMany('transactions', changed);
+  // Borcu ekstreyle eşitle: ekstre tarihindeki borç, ekstredeki borç olsun.
+  // Ekstreye girmemiş kayıtlar (sonraki ekstreye kalanlar) hesaba katılmaz.
+  let diff = 0;
+  if (I.syncBalance && I.parsed.debt != null && I.parsed.statementDate) {
+    diff = await setBalanceAt(I.paymentId, -I.parsed.debt, I.parsed.statementDate, new Set(I.orphans.map(t => t.id)));
+  }
   await saveMeta();
   const month = (I.parsed.statementDate || todayISO()).slice(0, 7);
   S.imp = null;
   S.month = month;
-  toast(`${nMatch} eşleşme, ${nNew} yeni kayıt`);
+  toast(`${nMatch} Eşleşme, ${nNew} Yeni Kayıt${diff ? ` · Borç Farkı ${money(Math.abs(diff))} Eşitlendi` : ''}`, diff ? 3500 : 1800);
   go('list');
 }
 
@@ -362,5 +374,6 @@ document.addEventListener('change', (e) => {
     r.matchId = el.value || null; r.selected = true; render();
   }
   if (el.dataset.imp === 'pay') { S.imp.paymentId = el.value; if (S.imp.fromId === el.value) S.imp.fromId = defaultFrom(el.value); analyze(S.imp); render(); }
+  if (el.dataset.imp === 'sync') { S.imp.syncBalance = el.checked; return; }
   if (el.dataset.imp === 'from') { S.imp.fromId = el.value; render(); }
 });

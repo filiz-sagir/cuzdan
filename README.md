@@ -83,3 +83,10 @@ Uygulama 14 günde bir hatırlatır. Uygulamayı ana ekrandan silmek verileri de
 ```
 python3 -m http.server 8000   # sonra http://localhost:8000
 ```
+
+## Bakiye tutmuyorsa
+
+Geçmişe "fark gideri" yazılmaz (raporları bozar). Bunun yerine hesabın başlangıç bakiyesi kaydırılır:
+
+- **Ekstreyle:** Ekstre yüklerken "Kart Borcunu Ekstreyle Eşitle" işaretliyse, ekstre tarihindeki borç ekstredeki borca eşitlenir. Sonraki ekstreye kalan harcamalar hesaba katılmaz. Aynı ekstreyi tekrar yüklemek de eşitler.
+- **Elle:** Ayarlar › Hesaplar › ✎ › Bakiyeyi Eşitle. Gerçek borcu/bakiyeyi ve tarihini yaz.

@@ -170,14 +170,27 @@ function findRule(desc) {
 const activePayments = () => S.payments.filter(p => !p.archived).sort((a, b) => a.order - b.order);
 
 // Hesabın bakiyesi: başlangıç + gelirler − giderler ± transferler. Kredi kartında eksi = borç.
-function balanceOf(pid) {
+// Hesabın bakiyesi; tarih verilirse o güne kadarki (dahil), skip: sayılmayacak kayıt id'leri
+function balanceOf(pid, until = null, skip = null) {
   let b = payById(pid)?.opening || 0;
   for (const t of S.transactions) {
+    if ((until && t.date > until) || skip?.has(t.id)) continue;
     if (t.type === 'transfer') { if (t.paymentId === pid) b -= t.amount; if (t.toId === pid) b += t.amount; }
     else if (t.paymentId === pid) b += t.type === 'gider' ? -t.amount : t.amount;
   }
   return Math.round(b * 100) / 100;
 }
+// Bakiyeyi eşitle: verilen tarihteki gerçek bakiye tutsun diye başlangıç bakiyesi kaydırılır.
+// Geçmişe "fark gideri" yazılmaz, raporlar bozulmaz. Döndürür: eklenen fark.
+async function setBalanceAt(pid, target, date, skip = null) {
+  const p = payById(pid);
+  const diff = Math.round((target - balanceOf(pid, date, skip)) * 100) / 100;
+  if (!diff) return 0;
+  p.opening = Math.round(((p.opening || 0) + diff) * 100) / 100;
+  await DB.put('payments', p);
+  return diff;
+}
+
 function balanceHtml(p) {
   const b = balanceOf(p.id);
   if (p.kind === 'kart') return b === 0 ? `<b class="muted">Borç yok</b>`
@@ -763,14 +776,37 @@ function payEditForm(p) {
     <label>Tür <select id="mKind">${Object.entries(KIND_LABEL).map(([k, v]) => `<option value="${k}" ${k === kind ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
     <label>Kartın Son 4 Hanesi
       <input id="mCards" inputmode="decimal" value="${esc((p?.cardLast4 || []).join(', '))}" placeholder="1234, 5678"></label>
-    <label>Başlangıç Bakiyesi <input id="mOpening" inputmode="decimal" value="${opening ? String(opening).replace('.', ',') : ''}" placeholder="0,00"></label>
-    <p class="muted">Uygulamaya ilk kaydı girmeden önceki durum. Banka/nakitte o anki parayı,
-      kredi kartında o anki <b>borcu</b> yaz (örn. 75.462,68). Bakiye buna göre hesaplanır.</p>
+    <label>Başlangıç Bakiyesi <input id="mOpening" inputmode="decimal" value="${opening ? amountText(opening) : ''}" placeholder="0,00"></label>
+    ${p ? `<button class="ghost wide" data-act="balFix" data-id="${p.id}">Bakiyeyi Eşitle</button>` : ''}
     <button class="primary" data-act="paySave" data-id="${p?.id || ''}">Kaydet</button>
     ${p ? `<button class="ghost wide" data-act="payArchive" data-id="${p.id}">${p.archived ? 'Göster' : 'Gizle'}</button>
       ${!used ? `<button class="danger wide" data-act="payDelete" data-id="${p.id}">Sil</button>` : ''}` : ''}
     <button class="ghost wide" data-act="close">Kapat</button>`);
   setTimeout(() => $('#mName')?.focus(), 50);
+}
+
+function balFixForm(p) {
+  const card = p.kind === 'kart';
+  const now = balanceOf(p.id);
+  openModal(`
+    <h3>${esc(p.name)} · Bakiyeyi Eşitle</h3>
+    <p class="muted">Uygulamada: ${card ? `Borç ${money(Math.max(0, -now))}` : money(now)}</p>
+    <label>${card ? 'Gerçek Borç' : 'Gerçek Bakiye'} <input id="bfAmount" inputmode="decimal" placeholder="0,00"></label>
+    ${!card ? `<label class="check"><input type="checkbox" id="bfNeg"> Eksi Bakiye</label>` : ''}
+    <label>Tarih <input id="bfDate" type="date" value="${todayISO()}"></label>
+    <button class="primary" data-act="balFixSave" data-id="${p.id}">Eşitle</button>
+    <button class="ghost wide" data-act="close">Kapat</button>`);
+  setTimeout(() => $('#bfAmount')?.focus(), 50);
+}
+
+async function balFixSave(id) {
+  const p = payById(id);
+  const raw = parseAmount($('#bfAmount').value);
+  if (isNaN(raw)) return toast('Tutar gir');
+  const target = p.kind === 'kart' ? -Math.abs(raw) : ($('#bfNeg')?.checked ? -Math.abs(raw) : raw);
+  const diff = await setBalanceAt(id, target, $('#bfDate').value || todayISO());
+  closeModal(); render();
+  toast(diff ? `Eşitlendi · Fark ${money(Math.abs(diff))}` : 'Bakiye zaten tutuyor', 2500);
 }
 
 async function paySave(id) {
@@ -948,6 +984,8 @@ const actions = {
   },
   goPersons: () => { readDraftInputs(); go('settings'); setTimeout(() => $('#persons')?.scrollIntoView(), 50); },
   cat: (el) => { readDraftInputs(); toggleCategory(el.dataset.id); render(); },
+  balFix: (el) => { readDraftInputs?.(); balFixForm(payById(el.dataset.id)); },
+  balFixSave: (el) => balFixSave(el.dataset.id),
   unsel: (el) => { readDraftInputs(); S.draft.categoryIds = S.draft.categoryIds.filter(x => x !== el.dataset.id); render(); },
   save: () => saveDraft(),
   cancelEdit: () => { S.draft = newDraft(); go('list'); },
