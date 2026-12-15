@@ -730,6 +730,16 @@ function viewSettings() {
       <button class="ghost wide" data-act="personAdd">＋ Kişi Ekle</button></section>`;
   }
 
+  if (page === 'data') {
+    const last = S.meta.lastBackupAt ? new Date(S.meta.lastBackupAt).toLocaleString('tr-TR') : 'Hiç Alınmadı';
+    return `<section>${back('Veri')}
+      <p class="muted">${S.transactions.length} Kayıt · Son Yedek: ${last}</p>
+      <button class="primary" data-act="exportAll">Excel'e Aktar</button>
+      <button class="ghost wide" data-act="backup">Yedek Al</button>
+      <label class="ghost wide filebtn">Yedekten Geri Yükle
+        <input type="file" id="restoreFile" accept=".json,application/json" hidden></label></section>`;
+  }
+
   // --- Menü ---
   const n = (type) => S.categories.filter(c => c.type === type && !c.archived).length;
   const row = (p, title, info) => `<button class="menurow" data-act="setPage" data-p="${p}"><span>${title}</span><small>${info}</small><i>›</i></button>`;
@@ -740,17 +750,11 @@ function viewSettings() {
       ${row('cats', 'Kategoriler', `${n('gider')} Gider · ${n('gelir')} Gelir`)}
       ${row('pays', 'Hesaplar', activePayments().length)}
       ${row('persons', 'Kişiler', activePersons().length || 'Yok')}
+      ${row('data', 'Veri', `Son Yedek: ${last}`)}
     </div>
 
     <h3>Ekstre</h3>
     ${stmtButton()}
-
-    <h3>Veri</h3>
-    <p class="muted">${S.transactions.length} Kayıt · Son Yedek: ${last}</p>
-    <button class="primary" data-act="exportAll">Excel'e Aktar</button>
-    <button class="ghost wide" data-act="backup">Yedek Al</button>
-    <label class="ghost wide filebtn">Yedekten Geri Yükle
-      <input type="file" id="restoreFile" accept=".json,application/json" hidden></label>
   </section>`;
 }
 
@@ -1066,7 +1070,7 @@ const actions = {
   delete: () => deleteTransaction(S.draft.id),
   edit: (el) => editTransaction(el.dataset.id),
   month: (el) => { S.month = shiftMonth(S.month, +el.dataset.d); render(); },
-  goBackup: () => { S.settingsPage = null; go('settings'); },
+  goBackup: () => { S.settingsPage = 'data'; go('settings'); },
   setType: (el) => { S.settingsType = el.dataset.v; render(); },
   catAdd: (el) => catEditForm(null, el.dataset.id),
   catEdit: (el) => catEditForm(catById(el.dataset.id)),
