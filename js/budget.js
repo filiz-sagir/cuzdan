@@ -43,7 +43,14 @@ function budgetBar(spent, budget, pace, type) {
 const groupHead = (title, actual, budget) =>
   `<h3 class="hrow">${title}<b class="htot">${money(actual)} <small>/ ${money(budget)}</small></b></h3>`;
 
-// Bütçe sekmesinin üst kısmı
+// Bütçe sekmesi
+function viewBudget() {
+  return `<section>${monthNav()}
+    ${hasBudget() ? budgetSection() : `<div class="budgetempty"><p class="muted">Henüz Bütçe Yok</p>
+      <button class="primary" data-act="budEdit">Bütçe Oluştur</button></div>`}</section>`;
+}
+
+// Bütçe özeti ve kategoriler
 function budgetSection() {
   const ym = S.month, pace = monthPace(ym);
   const tot = totals(txOfMonth(ym));
@@ -142,8 +149,8 @@ function budgetSheetRows(months) {
 
 Object.assign(S, { budOpen: new Set(), budType: 'gider', budgetEdit: false });
 Object.assign(actions, {
-  budEdit: () => { S.budgetEdit = true; go('report'); },
-  budDone: async () => { await saveMeta(); S.budgetEdit = false; go('report'); },
+  budEdit: () => { S.budgetEdit = true; go('budget'); },
+  budDone: async () => { await saveMeta(); S.budgetEdit = false; go('budget'); },
   budType: (el) => { S.budType = el.dataset.v; render(); },
   budToggle: (el) => { const id = el.dataset.id; S.budOpen.has(id) ? S.budOpen.delete(id) : S.budOpen.add(id); render(); },
 });

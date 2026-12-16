@@ -281,3 +281,4 @@ a { color: var(--accent); }
 .cardwarn .warnact { float: none; flex: none; padding: 8px 14px; border-radius: 10px; background: rgba(0,0,0,.08); color: inherit; font-weight: 600; }
 .htot { font-size: 15px; color: var(--text); font-weight: 600; }
 .htot small { color: var(--muted); font-weight: 400; }
+.budgetempty { text-align: center; padding: 30px 0; }

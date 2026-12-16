@@ -98,7 +98,7 @@ Kayıt tek kalır (`splits` alanında kalemler), ekstre/slip eşleşmesi toplam 
 
 ## Bütçe
 
-`js/budget.js`. Bütçe sekmesi › Düzenle: her kategoriye (alt kategoriler dahil) aylık tutar; her ay aynen geçerli.
+`js/budget.js`. Bütçe sekmesi (Rapor ayrı sekme) › Düzenle: her kategoriye (alt kategoriler dahil) aylık tutar; her ay aynen geçerli.
 Kategorinin bütçesi = kendi tutarı + alt kategorilerinin bütçeleri. Bütçesiz alt kategorinin harcaması üst kategorinin bütçesinden sayılır.
 Çubuk: yeşil < %80 ≤ turuncu ≤ %100 < kırmızı; dikey çizgi ayın ne kadarının geçtiğini gösterir. Excel'de "Bütçe" sayfası.
 Bütçeler `meta.budgets` içinde ({ kategoriId: tutar }), yedeğe dahil.

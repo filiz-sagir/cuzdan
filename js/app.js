@@ -250,7 +250,7 @@ async function loadAll() {
 // GENEL ÇİZİM
 // ---------------------------------------------------------------------
 // Ekranlar. import.js buraya 'import' ekranını ekler.
-const VIEWS = { add: viewAdd, list: viewList, report: () => S.budgetEdit ? viewBudgetEdit() : viewReport(), settings: viewSettings };
+const VIEWS = { add: viewAdd, list: viewList, budget: () => S.budgetEdit ? viewBudgetEdit() : viewBudget(), report: viewReport, settings: viewSettings };
 function render() {
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === S.tab));
   // Yatay kayan seçim satırları: yeniden çizimde kaydırma konumu korunur
@@ -688,8 +688,7 @@ function viewReport() {
 
   return `<section>
     ${monthNav()}
-    ${hasBudget() ? budgetSection() : `${totalsHtml(list)}
-    <button class="ghost wide" data-act="budEdit">＋ Bütçe Oluştur</button>`}
+    ${totalsHtml(list)}
     <h3>Hesaplar</h3>
     <div class="tree">${activePayments().filter(p => p.kind !== 'dis').map(p => `<div class="treeitem"><span>${esc(p.name)}<br><small class="muted">${KIND_LABEL[p.kind]}</small>${dueLine(p) ? '<br>' + dueLine(p) : ''}</span>${balanceHtml(p)}</div>`).join('')}</div>
     ${sumHead('Kategoriye Göre Gider', byCat)}
@@ -1142,7 +1141,7 @@ document.addEventListener('click', (e) => {
   if (tab) {
     readDraftInputs();
     if (tab.dataset.tab === 'settings') S.settingsPage = null;
-    if (tab.dataset.tab === 'report' && S.budgetEdit) { S.budgetEdit = false; saveMeta(); }
+    if (tab.dataset.tab === 'budget' && S.budgetEdit) { S.budgetEdit = false; saveMeta(); }
     return go(tab.dataset.tab);
   }
   if (e.target.id === 'modal') return closeModal();
