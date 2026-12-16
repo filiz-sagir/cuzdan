@@ -214,6 +214,27 @@ function balanceHtml(p) {
   return `<b class="${b < 0 ? 'gider' : ''}">${money(b)}</b>`;
 }
 
+// Net varlık: hesap dışı ve "varlığa dahil değil" hesaplar hariç. Eksi bakiye borçtur.
+function worth() {
+  let asset = 0, debt = 0, other = 0;
+  for (const p of activePayments()) {
+    if (p.kind === 'dis') continue;
+    const b = balanceOf(p.id);
+    if (p.noNet) { other += b; continue; }
+    if (b > 0) asset += b; else debt -= b;
+  }
+  const r = (n) => Math.round(n * 100) / 100;
+  return { asset: r(asset), debt: r(debt), net: r(asset - debt), other: r(other) };
+}
+function worthHtml() {
+  const w = worth();
+  return `<div class="totals worth">
+      <div><small>Varlık</small><b>${money(w.asset)}</b></div>
+      <div><small>Borç</small><b class="${w.debt ? 'gider' : ''}">${money(w.debt)}</b></div>
+      <div><small>Net Varlık</small><b class="${w.net < 0 ? 'gider' : ''}">${money(w.net)}</b>${w.other ? `<small class="extnote">Hariç ${money(w.other)}</small>` : ''}</div>
+    </div>`;
+}
+
 async function saveMeta() { await DB.put('meta', { id: 'meta', ...S.meta }); }
 
 async function seedDefaults() {
@@ -690,7 +711,8 @@ function viewReport() {
     ${monthNav()}
     ${totalsHtml(list)}
     <h3>Hesaplar</h3>
-    <div class="tree">${activePayments().filter(p => p.kind !== 'dis').map(p => `<div class="treeitem"><span>${esc(p.name)}<br><small class="muted">${KIND_LABEL[p.kind]}</small>${dueLine(p) ? '<br>' + dueLine(p) : ''}</span>${balanceHtml(p)}</div>`).join('')}</div>
+    ${worthHtml()}
+    <div class="tree">${activePayments().filter(p => p.kind !== 'dis').map(p => `<div class="treeitem"><span>${esc(p.name)}<br><small class="muted">${KIND_LABEL[p.kind]}${p.noNet ? ' · Varlığa Dahil Değil' : ''}</small>${dueLine(p) ? '<br>' + dueLine(p) : ''}</span>${balanceHtml(p)}</div>`).join('')}</div>
     ${sumHead('Kategoriye Göre Gider', byCat)}
     ${byCat.length ? bars(byCat, 'gider') : '<p class="empty">Gider yok.</p>'}
     ${byPersonIn.length > 1 || byPersonIn.some(([k]) => k !== 'Ortak') ? `${sumHead('Kişiye Göre Gelir', byPersonIn)}${bars(byPersonIn, 'gelir')}` : ''}
@@ -742,7 +764,7 @@ function viewSettings() {
   if (page === 'pays') {
     const pays = S.payments.sort((a, b) => a.order - b.order).map(p => `
       <div class="treeitem ${p.archived ? 'archived' : ''}">
-        <span>${esc(p.name)}${hidden(p)}<br><small class="muted">${KIND_LABEL[p.kind]} · ${balanceHtml(p)}</small>${dueLine(p) ? '<br>' + dueLine(p) : ''}</span>
+        <span>${esc(p.name)}${hidden(p)}<br><small class="muted">${KIND_LABEL[p.kind]}${p.noNet ? ' · Varlığa Dahil Değil' : ''} · ${balanceHtml(p)}</small>${dueLine(p) ? '<br>' + dueLine(p) : ''}</span>
         <span class="treebtns"><button data-act="payEdit" data-id="${p.id}">✎</button></span>
       </div>`).join('');
     return `<section>${back('Hesaplar')}
@@ -875,6 +897,7 @@ function payEditForm(p) {
         <label>Son Ödeme Günü <input id="mDue" inputmode="numeric" value="${p?.dueDay || ''}" placeholder="1–31"></label>
       </div>
     </div>
+    <label class="check"><input type="checkbox" id="mNoNet" ${p?.noNet ? 'checked' : ''}> Varlığa Dahil Etme</label>
     <label>Başlangıç Bakiyesi <input id="mOpening" inputmode="decimal" value="${opening ? amountText(opening) : ''}" placeholder="0,00"></label>
     ${p ? `<button class="ghost wide" data-act="balFix" data-id="${p.id}">Bakiyeyi Eşitle</button>` : ''}`}
     <button class="primary" data-act="paySave" data-id="${p?.id || ''}">Kaydet</button>
@@ -918,8 +941,9 @@ async function paySave(id) {
   const cardLast4 = [...new Set(($('#mCards')?.value.match(/\d{4}/g) || []))]; // fiş okuturken kartı tanımak için
   const day = (sel) => { const n = parseInt($(sel)?.value, 10); return kind === 'kart' && n >= 1 && n <= 31 ? n : null; };
   const cutDay = day('#mCut'), dueDay = day('#mDue');
-  if (p) Object.assign(p, { name, kind, opening, cardLast4, cutDay, dueDay });
-  else { p = { id: uid(), name, kind, opening, cardLast4, cutDay, dueDay, order: S.payments.length, archived: false }; S.payments.push(p); }
+  const noNet = kind !== 'dis' && !!$('#mNoNet')?.checked;
+  if (p) Object.assign(p, { name, kind, opening, cardLast4, cutDay, dueDay, noNet });
+  else { p = { id: uid(), name, kind, opening, cardLast4, cutDay, dueDay, noNet, order: S.payments.length, archived: false }; S.payments.push(p); }
   await DB.put('payments', p);
   closeModal(); render();
 }
@@ -1016,9 +1040,12 @@ function buildWorkbook(list) {
   const hrows = [['Hesap', 'Tür', 'Başlangıç Bakiyesi', 'Güncel Bakiye', 'Açıklama'],
     ...S.payments.map(p => { const b = balanceOf(p.id);
       if (p.kind === 'dis') return [p.name, KIND_LABEL[p.kind], '', '', 'Bakiyesi Tutulmaz'];
-      return [p.name, KIND_LABEL[p.kind], p.opening || 0, b, p.kind === 'kart' ? (b < 0 ? 'Borç' : '') : ''];
+      return [p.name, KIND_LABEL[p.kind], p.opening || 0, b, [p.kind === 'kart' && b < 0 ? 'Borç' : '', p.noNet ? 'Varlığa Dahil Değil' : ''].filter(Boolean).join(' · ')];
     })];
-  XLSX.utils.book_append_sheet(wb, sheetFrom(hrows, [26, 14, 18, 16, 10], [2, 3]), 'Hesaplar');
+  const w = worth();
+  hrows.push([], ['Varlık', '', '', w.asset, ''], ['Borç', '', '', w.debt, ''], ['Net Varlık', '', '', w.net, '']);
+  if (w.other) hrows.push(['Varlığa Dahil Değil', '', '', w.other, '']);
+  XLSX.utils.book_append_sheet(wb, sheetFrom(hrows, [26, 14, 18, 16, 22], [2, 3]), 'Hesaplar');
   return wb;
 }
 

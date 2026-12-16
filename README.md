@@ -112,3 +112,7 @@ Toplam kutularında Hesap Dışı payı küçük not olarak görünür; raporda 
 
 `js/cards.js`. Ayarlar › Hesaplar › kart › ✎: Hesap Kesim Günü ve Son Ödeme Günü. O dönemin ekstresi yüklendiyse borç ekstreden alınır (`meta.stmtDebts`). Uyarıya dokununca tutarın dökümü açılır (borç, ödemeler, kalan; ekstreyle eşleşmemiş harcamalar).
 Dönem borcu = hesap kesim günündeki borç − o günden sonra karta yapılan ödemeler. Son ödemeye ≤ 5 gün kala (ya da 7 güne kadar geçmişse) Ekle ekranının üstünde uyarı; "Öde ›" bankadan karta transfer formunu tutarıyla açar. Hesap listelerinde kartın altında "Son Ödeme … · tutar" yazar.
+
+## Net Varlık
+
+Rapor › Hesaplar'ın üstünde Varlık / Borç / Net Varlık görünür (güncel bakiyelerle). Eksi bakiyeler borç sayılır, Hesap Dışı hesaplar sayılmaz. Bir hesabı (ör. yatırım) toplamın dışında tutmak için hesap ayarında **Varlığa Dahil Etme**'yi işaretle: bakiyesi tutulmaya ve hareketleri kategorilere göre raporlanmaya devam eder, yalnızca Net Varlık'a girmez; ayrıca "Hariç" olarak gösterilir.
