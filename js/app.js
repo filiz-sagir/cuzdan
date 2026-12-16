@@ -360,7 +360,7 @@ function viewAdd() {
       <button class="${d.type === 'transfer' ? 'on transfer' : ''}" data-act="type" data-v="transfer">Transfer</button>
     </div>
     <div class="amountrow">
-      ${d.type === 'gider' ? `<button class="refundbtn ${d.refund ? 'on' : ''}" data-act="refund" title="İade">↩<span>İade</span></button>` : ''}
+      ${d.type === 'gider' ? `<button class="refundbtn ${d.refund ? 'on' : ''}" data-act="refund" title="İade">↩︎<span>İade</span></button>` : ''}
       <input id="amount" class="amount ${d.type}${d.type === 'gider' && d.refund ? ' iade' : ''}" inputmode="decimal" autocomplete="off"
         placeholder="0,00 ₺" value="${esc(d.amount)}">
       ${d.type !== 'transfer' ? `<label class="scanbtn" title="Fiş Okut">${SCAN_ICON}
@@ -613,7 +613,7 @@ function listBody() {
           <div class="txcat">${sourceBadges(t)}${t.photoIds?.length ? '📎 ' : ''}${esc(txTitle(t))}</div>
           <div class="txsub">${esc([t.type === 'transfer' ? 'Transfer' : payById(t.paymentId)?.name, isRefund(t) ? 'İade' : '', personNames(t), t.note, t.bankNote].filter(Boolean).join(' · '))}</div>
         </div>
-        <div class="txamt ${isRefund(t) ? 'iade' : t.type}">${t.type === 'transfer' ? '⇄ ' : isRefund(t) ? '↩ +' : signed(t) < 0 ? '−' : '+'}${money(Math.abs(t.amount))}</div>
+        <div class="txamt ${isRefund(t) ? 'iade' : t.type}">${t.type === 'transfer' ? '⇄ ' : isRefund(t) ? '↩︎ +' : signed(t) < 0 ? '−' : '+'}${money(Math.abs(t.amount))}</div>
       </button>`).join('')}`).join('');
 
   const filtered = S.filter.q || filterPills().length;

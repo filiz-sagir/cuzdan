@@ -325,6 +325,8 @@ async function applyImport() {
   // Borcu ekstreyle eşitle: ekstre tarihindeki borç, ekstredeki borç olsun.
   // Ekstreye girmemiş kayıtlar (sonraki ekstreye kalanlar) hesaba katılmaz.
   let diff = 0;
+  // Ekstre borcunu sakla: kartın son ödeme tutarı bununla hesaplanır (cards.js)
+  if (I.parsed.debt != null && I.parsed.statementDate) (S.meta.stmtDebts ||= {})[`${I.paymentId}|${I.parsed.statementDate}`] = I.parsed.debt;
   if (I.syncBalance && I.parsed.debt != null && I.parsed.statementDate) {
     diff = await setBalanceAt(I.paymentId, -I.parsed.debt, I.parsed.statementDate, new Set(I.orphans.map(t => t.id)));
   }

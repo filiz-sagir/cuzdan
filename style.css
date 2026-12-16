@@ -276,3 +276,6 @@ a { color: var(--accent); }
 .warn.urgent { background: #fee2e2; color: #7f1d1d; }
 .warnact { float: right; font-weight: 600; }
 .sheet .row2 label { margin-top: 10px; }
+.cardwarn { display: flex; align-items: center; gap: 10px; }
+.cardwarn > span { flex: 1; min-width: 0; }
+.cardwarn .warnact { float: none; flex: none; padding: 8px 14px; border-radius: 10px; background: rgba(0,0,0,.08); color: inherit; font-weight: 600; }

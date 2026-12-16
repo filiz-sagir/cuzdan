@@ -110,5 +110,5 @@ Toplam kutularında Hesap Dışı payı küçük not olarak görünür; raporda 
 
 ## Kart son ödeme
 
-`js/cards.js`. Ayarlar › Hesaplar › kart › ✎: Hesap Kesim Günü ve Son Ödeme Günü.
+`js/cards.js`. Ayarlar › Hesaplar › kart › ✎: Hesap Kesim Günü ve Son Ödeme Günü. O dönemin ekstresi yüklendiyse borç ekstreden alınır (`meta.stmtDebts`). Uyarıya dokununca tutarın dökümü açılır (borç, ödemeler, kalan; ekstreyle eşleşmemiş harcamalar).
 Dönem borcu = hesap kesim günündeki borç − o günden sonra karta yapılan ödemeler. Son ödemeye ≤ 5 gün kala (ya da 7 güne kadar geçmişse) Ekle ekranının üstünde uyarı; "Öde ›" bankadan karta transfer formunu tutarıyla açar. Hesap listelerinde kartın altında "Son Ödeme … · tutar" yazar.
