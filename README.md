@@ -107,3 +107,8 @@ Bütçeler `meta.budgets` içinde ({ kategoriId: tutar }), yedeğe dahil.
 
 Hazır gelen "Hesap Dışı" hesabı (tür `dis`): girilen gelir/gider raporlara, bütçeye ve Excel'e sayılır ama hiçbir bakiyeye yansımaz. Örn. eşin maaşı: Gelir › Maaş › Hesap Dışı, kişi seçilir. Eşin sana para gönderirse Transfer: Hesap Dışı → Banka.
 Toplam kutularında Hesap Dışı payı küçük not olarak görünür; raporda "Kişiye Göre Gelir" var. Ekstre yüklemede ve varsayılan hesap olarak seçilmez.
+
+## Kart son ödeme
+
+`js/cards.js`. Ayarlar › Hesaplar › kart › ✎: Hesap Kesim Günü ve Son Ödeme Günü.
+Dönem borcu = hesap kesim günündeki borç − o günden sonra karta yapılan ödemeler. Son ödemeye ≤ 5 gün kala (ya da 7 güne kadar geçmişse) Ekle ekranının üstünde uyarı; "Öde ›" bankadan karta transfer formunu tutarıyla açar. Hesap listelerinde kartın altında "Son Ödeme … · tutar" yazar.

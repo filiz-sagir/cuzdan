@@ -273,3 +273,6 @@ a { color: var(--accent); }
 .budtotal { background: var(--card); border-radius: var(--radius); margin-top: 10px; font-weight: 600; }
 .barfill.gelir { background: var(--gelir); }
 .extnote { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
+.warn.urgent { background: #fee2e2; color: #7f1d1d; }
+.warnact { float: right; font-weight: 600; }
+.sheet .row2 label { margin-top: 10px; }

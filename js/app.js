@@ -352,6 +352,7 @@ function viewAdd() {
   const backupWarn = backupReminder();
   return `
   <section class="add">
+    ${d.id ? '' : cardWarnings()}
     ${backupWarn}
     <div class="seg">
       <button class="${d.type === 'gider' ? 'on gider' : ''}" data-act="type" data-v="gider">Gider</button>
@@ -667,7 +668,7 @@ function viewReport() {
     ${hasBudget() ? budgetSection() : `${totalsHtml(list)}
     <button class="ghost wide" data-act="budEdit">＋ Bütçe Oluştur</button>`}
     <h3>Hesaplar</h3>
-    <div class="tree">${activePayments().filter(p => p.kind !== 'dis').map(p => `<div class="treeitem"><span>${esc(p.name)}<br><small class="muted">${KIND_LABEL[p.kind]}</small></span>${balanceHtml(p)}</div>`).join('')}</div>
+    <div class="tree">${activePayments().filter(p => p.kind !== 'dis').map(p => `<div class="treeitem"><span>${esc(p.name)}<br><small class="muted">${KIND_LABEL[p.kind]}</small>${dueLine(p) ? '<br>' + dueLine(p) : ''}</span>${balanceHtml(p)}</div>`).join('')}</div>
     <h3>Kategoriye Göre Gider</h3>
     ${byCat.length ? bars(byCat, 'gider') : '<p class="empty">Gider yok.</p>'}
     ${byPersonIn.length > 1 || byPersonIn.some(([k]) => k !== 'Ortak') ? `<h3>Kişiye Göre Gelir</h3>${bars(byPersonIn, 'gelir')}` : ''}
@@ -719,7 +720,7 @@ function viewSettings() {
   if (page === 'pays') {
     const pays = S.payments.sort((a, b) => a.order - b.order).map(p => `
       <div class="treeitem ${p.archived ? 'archived' : ''}">
-        <span>${esc(p.name)}${hidden(p)}<br><small class="muted">${KIND_LABEL[p.kind]} · ${balanceHtml(p)}</small></span>
+        <span>${esc(p.name)}${hidden(p)}<br><small class="muted">${KIND_LABEL[p.kind]} · ${balanceHtml(p)}</small>${dueLine(p) ? '<br>' + dueLine(p) : ''}</span>
         <span class="treebtns"><button data-act="payEdit" data-id="${p.id}">✎</button></span>
       </div>`).join('');
     return `<section>${back('Hesaplar')}
@@ -846,6 +847,12 @@ function payEditForm(p) {
     <label>Tür <select id="mKind">${Object.entries(KIND_LABEL).map(([k, v]) => `<option value="${k}" ${k === kind ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
  ${kind === 'dis' ? '' : `<label>Kartın Son 4 Hanesi
       <input id="mCards" inputmode="decimal" value="${esc((p?.cardLast4 || []).join(', '))}" placeholder="1234, 5678"></label>
+    <div id="mCardBox" ${kind === 'kart' ? '' : 'hidden'}>
+      <div class="row2">
+        <label>Hesap Kesim Günü <input id="mCut" inputmode="numeric" value="${p?.cutDay || ''}" placeholder="1–31"></label>
+        <label>Son Ödeme Günü <input id="mDue" inputmode="numeric" value="${p?.dueDay || ''}" placeholder="1–31"></label>
+      </div>
+    </div>
     <label>Başlangıç Bakiyesi <input id="mOpening" inputmode="decimal" value="${opening ? amountText(opening) : ''}" placeholder="0,00"></label>
     ${p ? `<button class="ghost wide" data-act="balFix" data-id="${p.id}">Bakiyeyi Eşitle</button>` : ''}`}
     <button class="primary" data-act="paySave" data-id="${p?.id || ''}">Kaydet</button>
@@ -887,8 +894,10 @@ async function paySave(id) {
   const opening = kind === 'dis' ? 0 : kind === 'kart' ? -Math.abs(raw) : raw; // kart borcu eksi tutulur
   let p = id ? payById(id) : null;
   const cardLast4 = [...new Set(($('#mCards')?.value.match(/\d{4}/g) || []))]; // fiş okuturken kartı tanımak için
-  if (p) Object.assign(p, { name, kind, opening, cardLast4 });
-  else { p = { id: uid(), name, kind, opening, cardLast4, order: S.payments.length, archived: false }; S.payments.push(p); }
+  const day = (sel) => { const n = parseInt($(sel)?.value, 10); return kind === 'kart' && n >= 1 && n <= 31 ? n : null; };
+  const cutDay = day('#mCut'), dueDay = day('#mDue');
+  if (p) Object.assign(p, { name, kind, opening, cardLast4, cutDay, dueDay });
+  else { p = { id: uid(), name, kind, opening, cardLast4, cutDay, dueDay, order: S.payments.length, archived: false }; S.payments.push(p); }
   await DB.put('payments', p);
   closeModal(); render();
 }
@@ -1120,6 +1129,7 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('change', (e) => {
   const el = e.target, d = S.draft;
+  if (el.id === 'mKind') $('#mCardBox')?.toggleAttribute('hidden', el.value !== 'kart');
   if (el.id === 'cat') d.categoryIds = el.value ? [el.value] : [];
   if (el.classList.contains('splitcat')) d.splits[+el.dataset.i].categoryId = el.value;
   if (el.classList.contains('splitper')) d.splits[+el.dataset.i].personId = el.value;
