@@ -247,7 +247,7 @@ async function loadAll() {
 // GENEL ÇİZİM
 // ---------------------------------------------------------------------
 // Ekranlar. import.js buraya 'import' ekranını ekler.
-const VIEWS = { add: viewAdd, list: viewList, report: viewReport, settings: viewSettings };
+const VIEWS = { add: viewAdd, list: viewList, report: () => S.budgetEdit ? viewBudgetEdit() : viewReport(), settings: viewSettings };
 function render() {
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === S.tab));
   // Yatay kayan seçim satırları: yeniden çizimde kaydırma konumu korunur
@@ -654,11 +654,12 @@ function viewReport() {
 
   return `<section>
     ${monthNav()}
-    <div class="totals">
+    ${hasBudget() ? budgetSection() : `<div class="totals">
       <div><small>Gelir</small><b class="gelir">${money(tot.gelir)}</b></div>
       <div><small>Gider</small><b class="gider">${money(tot.gider)}</b></div>
       <div><small>Net</small><b>${money(tot.net)}</b></div>
     </div>
+    <button class="ghost wide" data-act="budEdit">＋ Bütçe Oluştur</button>`}
     <h3>Hesaplar</h3>
     <div class="tree">${activePayments().map(p => `<div class="treeitem"><span>${esc(p.name)}<br><small class="muted">${KIND_LABEL[p.kind]}</small></span>${balanceHtml(p)}</div>`).join('')}</div>
     <h3>Kategoriye Göre Gider</h3>
@@ -970,6 +971,9 @@ function buildWorkbook(list) {
   XLSX.utils.book_append_sheet(wb, pivot(null, 'Kişi', personShares), 'Kişi Özeti');
   XLSX.utils.book_append_sheet(wb, pivot(t => payById(t.paymentId)?.name || '?', 'Ödeme Türü'), 'Ödeme Türü Özeti');
 
+  // Bütçe: ay × kategori (bütçe varsa)
+  if (hasBudget()) XLSX.utils.book_append_sheet(wb, sheetFrom(budgetSheetRows(months), [16, 8, 30, 14, 14, 14], [3, 4, 5]), 'Bütçe');
+
   // Hesap bakiyeleri (tüm kayıtlara göre, bugün itibarıyla)
   const hrows = [['Hesap', 'Tür', 'Başlangıç Bakiyesi', 'Güncel Bakiye', 'Açıklama'],
     ...S.payments.map(p => { const b = balanceOf(p.id);
@@ -1095,7 +1099,12 @@ const actions = {
 
 document.addEventListener('click', (e) => {
   const tab = e.target.closest('[data-tab]');
-  if (tab) { readDraftInputs(); if (tab.dataset.tab === 'settings') S.settingsPage = null; return go(tab.dataset.tab); }
+  if (tab) {
+    readDraftInputs();
+    if (tab.dataset.tab === 'settings') S.settingsPage = null;
+    if (tab.dataset.tab === 'report' && S.budgetEdit) { S.budgetEdit = false; saveMeta(); }
+    return go(tab.dataset.tab);
+  }
   if (e.target.id === 'modal') return closeModal();
   const el = e.target.closest('[data-act]');
   if (el && el.tagName === 'A') e.preventDefault();

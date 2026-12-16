@@ -249,3 +249,25 @@ a { color: var(--accent); }
 .treeitem .tog { cursor: pointer; flex: 1; }
 .caret { display: inline-block; width: 18px; font-style: normal; color: var(--muted); transition: transform .15s; }
 .caret.open { transform: rotate(90deg); }
+
+/* ----- Bütçe ----- */
+.bsum { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bsum > div { background: var(--card); border-radius: var(--radius); padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.bsum .wide { grid-column: span 2; }
+.bsum b { font-size: 19px; }
+.bsum small { color: var(--muted); font-size: 13px; }
+.blist { background: var(--card); border-radius: var(--radius); overflow: hidden; margin-top: 10px; }
+.brow { padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.brow:last-child { border-bottom: 0; }
+.brow[data-act] { cursor: pointer; }
+.btop { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.btop b { font-size: 15px; white-space: nowrap; }
+.btop b small { color: var(--muted); font-weight: 400; }
+.brow > small { font-size: 12px; }
+.bbar { position: relative; height: 6px; border-radius: 3px; background: var(--chip); margin: 6px 0 3px; }
+.bbar > div { height: 100%; border-radius: 3px; }
+.bbar.ok > div { background: var(--gelir); } .bbar.near > div { background: #f59e0b; } .bbar.over > div { background: var(--gider); }
+.bbar i { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--text); opacity: .45; border-radius: 1px; }
+.budtree .treeitem { gap: 10px; }
+.budin { width: 110px; flex: none; padding: 8px 10px; font-size: 16px; text-align: right; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); }
+.budtotal { background: var(--card); border-radius: var(--radius); margin-top: 10px; font-weight: 600; }

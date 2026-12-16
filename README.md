@@ -95,3 +95,10 @@ Geçmişe "fark gideri" yazılmaz (raporları bozar). Bunun yerine hesabın baş
 
 Her kayıt tek kategori seçer. Bir fiş farklı kategorilere aitse Ekle › Kategori › **Böl**: her kalem için tutar, kategori ve kişi seçilir; son kalem toplamdan kalanı alır.
 Kayıt tek kalır (`splits` alanında kalemler), ekstre/slip eşleşmesi toplam tutarla yapılır. Raporlar ve Excel kalem bazında hesaplar; Excel'de her kalem ayrı satırdır ("Kalem" 1/3, "Kayıt Tutarı" sütunlarıyla).
+
+## Bütçe
+
+`js/budget.js`. Bütçe sekmesi › Düzenle: her kategoriye (alt kategoriler dahil) aylık tutar; her ay aynen geçerli.
+Kategorinin bütçesi = kendi tutarı + alt kategorilerinin bütçeleri. Bütçesiz alt kategorinin harcaması üst kategorinin bütçesinden sayılır.
+Çubuk: yeşil < %80 ≤ turuncu ≤ %100 < kırmızı; dikey çizgi ayın ne kadarının geçtiğini gösterir. Excel'de "Bütçe" sayfası.
+Bütçeler `meta.budgets` içinde ({ kategoriId: tutar }), yedeğe dahil.
