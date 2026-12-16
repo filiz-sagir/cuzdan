@@ -1191,5 +1191,19 @@ document.addEventListener('DOMContentLoaded', async function init() {
   cleanupPhotos(); // hiçbir kayda bağlı olmayan fotoğrafları sil (photos.js)
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   render();
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    const hadSW = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    });
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadSW || reloaded) return;
+      if (S.draft?.amount || S.draft?.id || !$('#modal').classList.contains('hidden')) return; // yarım işi bozma
+      reloaded = true;
+      sessionStorage.setItem('cuzdanUpdated', '1');
+      location.reload();
+    });
+    if (sessionStorage.getItem('cuzdanUpdated')) { sessionStorage.removeItem('cuzdanUpdated'); setTimeout(() => toast('Yeni Sürüm Yüklendi'), 300); }
+  }
 });
