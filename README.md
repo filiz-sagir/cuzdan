@@ -53,6 +53,7 @@ Sık yapılacak değişiklikler:
 
 ## Ekstre yükleme
 Kayıtlar veya Ayarlar › "Kredi kartı ekstresi yükle". PDF telefonda okunur, hiçbir yere gönderilmez.
+- Tanınan bankalar: **Enpara** ve **Kuveyt Türk** kredi kartı ekstreleri. Dövizli işlemlerde yabancı tutar açıklamanın sonuna eklenir (ör. "· 199.00 Danish Krone").
 - Eşleşen kaydın "Ekstre açıklaması" bankanın yazdığı metinle güncellenir (fişten gelen firma adının yerine).
 - **Eşleşme:** aynı ödeme türü + aynı tutar + tarih farkı en fazla 3 gün (`MATCH_DAYS`).
   Aynı tutarda birden fazla aday varsa onay ekranında seçtirilir.

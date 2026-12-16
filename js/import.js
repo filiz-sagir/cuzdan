@@ -108,7 +108,46 @@ const PARSERS = [
       return { statementDate, lines: out, cards, debt };
     },
   },
-  // Kuveyt Türk okuyucusu örnek ekstre gelince buraya eklenecek.
+  {
+    id: 'kuveyt',
+    name: 'Kuveyt Türk Kredi Kartı',
+    payHint: /kuveyt/i,
+    detect: (text) => /Kuveyt T[üu]rk/i.test(text) && /KRED[İI] KARTI EKSTRES[İI]/i.test(text),
+    parse(lines) {
+      const text = lines.join('\n');
+      const sd = text.match(/Hesap Kesim Tarihi[^\d]*(\d{2}\/\d{2}\/\d{4})/i);
+      const statementDate = sd ? trDate(sd[1]) : null;
+      // 06/09/2026 LEGOLAND Billund DNK 199.00 Danish Krone 1.507,59 TL 0.00
+      // 01/09/2026 Kredi Kartı Borç Ödeme -15.683,00 TL 0.00   (sondaki sayı ALTINPUAN)
+      const re = /^(\d{2}\/\d{2}\/\d{4})\s+(.+?)\s+(-\s*)?([\d.]+,\d{2})\s*TL(?:\s+[\d.,]+)?$/;
+      const out = [];
+      for (const l of lines) {
+        const m = l.match(re);
+        if (!m) continue;
+        let [, d, desc, neg, amt] = m;
+        const amount = trNum(amt) * (neg ? -1 : 1);
+        // Dövizli işlem: "199.00 Danish Krone" kısmı açıklamanın sonuna kısa not olarak kalır
+        const fx = desc.match(/\s(\d+(?:\.\d+)?)\s+([A-Za-zÇĞİÖŞÜçğıöşü ]+)$/);
+        if (fx && /krone|kron|euro|dolar|dollar|pound|sterlin|frank|franc|lira|yen|riyal|dirhem|ruble/i.test(fx[2])) {
+          desc = desc.slice(0, fx.index) + (/t[üu]rk liras/i.test(fx[2]) ? '' : ` · ${fx[1]} ${fx[2].trim()}`);
+        }
+        desc = desc.replace(/TCKN:\s*\d+\s*/i, '').replace(/\s+/g, ' ').trim();
+        let kind = 'harcama', inst = null, total = null;
+        // Taksit (örnekte yoktu, olası yazımlar): "Taksit 3/6", "3/6 Taksit", "(3/6)"
+        const tk = desc.match(/(?:Taksit\s*(\d{1,2})\s*\/\s*(\d{1,2}))|(?:\(?(\d{1,2})\s*\/\s*(\d{1,2})\)?\s*\.?\s*Taksit)/i);
+        if (neg && /Borç Ödeme|^Ödeme\b/i.test(desc)) kind = 'odeme';
+        else if (neg) kind = 'iade';
+        else if (tk) { kind = 'taksit'; inst = `${tk[1] || tk[3]}/${tk[2] || tk[4]}`; }
+        const row = { date: trDate(d), desc, amount, kind };
+        if (kind === 'taksit') Object.assign(row, { installment: inst, total, purchaseDate: row.date, date: statementDate || row.date });
+        out.push(row);
+      }
+      const cards = [...new Set([...text.matchAll(/\d{6}\*{6}(\d{4})/g)].map(m => m[1]))];
+      const db = text.match(/Dönem Borcunuz[^\d-]*(-?[\d.]+,\d{2})\s*TL/i);
+      const debt = db ? parseAmount(db[1]) : null;
+      return { statementDate, lines: out, cards, debt };
+    },
+  },
 ];
 
 // ---------------------------------------------------------------------
