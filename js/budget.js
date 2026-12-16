@@ -39,6 +39,10 @@ function budgetBar(spent, budget, pace, type) {
     ${pace > 0 && pace < 1 ? `<i style="left:${(pace * 100).toFixed(1)}%"></i>` : ''}</div>`;
 }
 
+// Grup başlığı: "Gider   ₺11.800 / ₺15.500"
+const groupHead = (title, actual, budget) =>
+  `<h3 class="hrow">${title}<b class="htot">${money(actual)} <small>/ ${money(budget)}</small></b></h3>`;
+
 // Bütçe sekmesinin üst kısmı
 function budgetSection() {
   const ym = S.month, pace = monthPace(ym);
@@ -78,8 +82,8 @@ function budgetSection() {
       <div class="wide"><small>Planlanan Birikim</small><b class="${bIn - bOut < 0 ? 'gider' : ''}">${money(bIn - bOut)}</b>
         <small>Şu An ${money(tot.gelir - tot.gider)}</small></div>
     </div>
-    ${bOut ? `<div class="blist">${rows('gider')}</div>` : ''}
-    ${bIn ? `<h3>Gelir</h3><div class="blist">${rows('gelir')}</div>` : ''}`;
+    ${bOut ? `${groupHead('Gider', tot.gider, bOut)}<div class="blist">${rows('gider')}</div>` : ''}
+    ${bIn ? `${groupHead('Gelir', tot.gelir, bIn)}<div class="blist">${rows('gelir')}</div>` : ''}`;
 }
 
 // Bütçeyi düzenle: kategori ağacı, her satırda tutar kutusu

@@ -655,6 +655,8 @@ function splitSum(list, sharesFn) {
   list.forEach(t => sharesFn(t).forEach(([k, v]) => m.set(k, (m.get(k) || 0) + v)));
   return [...m.entries()].sort((a, b) => b[1] - a[1]);
 }
+// Grup başlığı ve sağında toplamı
+const sumHead = (title, rows) => `<h3 class="hrow">${title}<b class="htot">${money(rows.reduce((a, r) => a + r[1], 0))}</b></h3>`;
 function bars(rows, cls) {
   const max = Math.max(...rows.map(r => r[1]), 1);
   return rows.map(([label, v]) => `
@@ -690,12 +692,12 @@ function viewReport() {
     <button class="ghost wide" data-act="budEdit">＋ Bütçe Oluştur</button>`}
     <h3>Hesaplar</h3>
     <div class="tree">${activePayments().filter(p => p.kind !== 'dis').map(p => `<div class="treeitem"><span>${esc(p.name)}<br><small class="muted">${KIND_LABEL[p.kind]}</small>${dueLine(p) ? '<br>' + dueLine(p) : ''}</span>${balanceHtml(p)}</div>`).join('')}</div>
-    <h3>Kategoriye Göre Gider</h3>
+    ${sumHead('Kategoriye Göre Gider', byCat)}
     ${byCat.length ? bars(byCat, 'gider') : '<p class="empty">Gider yok.</p>'}
-    ${byPersonIn.length > 1 || byPersonIn.some(([k]) => k !== 'Ortak') ? `<h3>Kişiye Göre Gelir</h3>${bars(byPersonIn, 'gelir')}` : ''}
-    <h3>Kişiye Göre Gider</h3>
+    ${byPersonIn.length > 1 || byPersonIn.some(([k]) => k !== 'Ortak') ? `${sumHead('Kişiye Göre Gelir', byPersonIn)}${bars(byPersonIn, 'gelir')}` : ''}
+    ${sumHead('Kişiye Göre Gider', byPerson)}
     ${byPerson.length ? bars(byPerson, 'person') : '<p class="empty">Gider yok.</p>'}
-    <h3>Ödeme Türüne Göre Gider</h3>
+    ${sumHead('Ödeme Türüne Göre Gider', byPay)}
     ${byPay.length ? bars(byPay, 'pay') : '<p class="empty">Gider yok.</p>'}
     <h3>Son 6 Ay <small><i class="dot gelir"></i>Gelir <i class="dot gider"></i>Gider</small></h3>
     <div class="trend">${trend}</div>
