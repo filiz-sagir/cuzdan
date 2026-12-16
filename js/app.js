@@ -513,6 +513,27 @@ function totalsHtml(list) {
       <div><small>Net</small><b>${money(tot.net)}</b></div>
     </div>`;
 }
+// Hesap filtresinde: o hesaba giren / çıkan para (transferler ve iadeler dahil).
+// Gelir/Gider aile bütçesi içindir; transfer gelir sayılmaz ama hesaba giriştir.
+function accountFlowHtml(list, pid) {
+  let inn = 0, out = 0;
+  for (const t of list) {
+    const d = t.type === 'transfer' ? (t.toId === pid ? t.amount : t.paymentId === pid ? -t.amount : 0)
+      : t.paymentId !== pid ? 0 : t.type === 'gelir' ? t.amount : -t.amount;
+    if (d > 0) inn += d; else out -= d;
+  }
+  const card = payById(pid)?.kind === 'kart';
+  if (card) { // kartta: harcama (iadeler düşülmüş) ve karta yapılan ödemeler ayrı
+    const net = inn - out;
+    out = list.filter(t => t.type === 'gider' && t.paymentId === pid).reduce((s, t) => s + t.amount, 0);
+    inn = net + out;
+  }
+  return `<div class="totals">
+      <div><small>${card ? 'Ödenen' : 'Giren'}</small><b class="gelir">${money(inn)}</b></div>
+      <div><small>${card ? 'Harcanan' : 'Çıkan'}</small><b class="gider">${money(out)}</b></div>
+      <div><small>Fark</small><b>${money(inn - out)}</b></div>
+    </div>`;
+}
 function totals(list) {
   const gelir = list.filter(t => t.type === 'gelir').reduce((s, t) => s + t.amount, 0);
   const gider = list.filter(t => t.type === 'gider').reduce((s, t) => s + t.amount, 0);
@@ -597,7 +618,7 @@ function listBody() {
 
   const filtered = S.filter.q || filterPills().length;
   return `
-    ${totalsHtml(list)}
+    ${S.filter.accountId && !isExt(S.filter.accountId) ? accountFlowHtml(list, S.filter.accountId) : totalsHtml(list)}
     <p class="muted count">${list.length} Kayıt${filtered ? ' · Filtreli' : ''}</p>
 
     ${days || `<p class="empty">${filtered ? 'Filtreye uyan kayıt yok.' : 'Bu ay kayıt yok.'}</p>`}
