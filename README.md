@@ -102,3 +102,8 @@ Kayıt tek kalır (`splits` alanında kalemler), ekstre/slip eşleşmesi toplam 
 Kategorinin bütçesi = kendi tutarı + alt kategorilerinin bütçeleri. Bütçesiz alt kategorinin harcaması üst kategorinin bütçesinden sayılır.
 Çubuk: yeşil < %80 ≤ turuncu ≤ %100 < kırmızı; dikey çizgi ayın ne kadarının geçtiğini gösterir. Excel'de "Bütçe" sayfası.
 Bütçeler `meta.budgets` içinde ({ kategoriId: tutar }), yedeğe dahil.
+
+## Hesap Dışı
+
+Hazır gelen "Hesap Dışı" hesabı (tür `dis`): girilen gelir/gider raporlara, bütçeye ve Excel'e sayılır ama hiçbir bakiyeye yansımaz. Örn. eşin maaşı: Gelir › Maaş › Hesap Dışı, kişi seçilir. Eşin sana para gönderirse Transfer: Hesap Dışı → Banka.
+Toplam kutularında Hesap Dışı payı küçük not olarak görünür; raporda "Kişiye Göre Gelir" var. Ekstre yüklemede ve varsayılan hesap olarak seçilmez.

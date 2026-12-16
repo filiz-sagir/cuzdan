@@ -271,3 +271,5 @@ a { color: var(--accent); }
 .budtree .treeitem { gap: 10px; }
 .budin { width: 110px; flex: none; padding: 8px 10px; font-size: 16px; text-align: right; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); }
 .budtotal { background: var(--card); border-radius: var(--radius); margin-top: 10px; font-weight: 600; }
+.barfill.gelir { background: var(--gelir); }
+.extnote { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }

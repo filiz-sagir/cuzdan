@@ -174,7 +174,7 @@ function analyze(I) {
 
 // Kart ödemelerinin varsayılan kaynağı: ilk banka hesabı
 const defaultFrom = (cardId) => (activePayments().find(p => p.kind === 'banka' && p.id !== cardId)
-  || activePayments().find(p => p.id !== cardId))?.id;
+  || activePayments().find(p => p.id !== cardId && p.kind !== 'dis'))?.id;
 
 // ---------------------------------------------------------------------
 // Başlat: dosya seçilince
@@ -189,7 +189,7 @@ async function startImport(file) {
   if (!parser) { alert('Bu ekstre biçimi henüz tanınmıyor. Şu an tanınan: ' + PARSERS.map(p => p.name).join(', ')); return; }
   const parsed = parser.parse(lines);
   if (!parsed.lines.length) { alert('Ekstrede işlem satırı bulunamadı.'); return; }
-  const pay = activePayments().find(p => parser.payHint.test(p.name)) || activePayments()[0];
+  const pay = activePayments().find(p => parser.payHint.test(p.name)) || activePayments().find(p => p.kind !== 'dis');
   S.imp = { parser, parsed, paymentId: pay?.id, fileName: file.name };
   S.imp.fromId = defaultFrom(S.imp.paymentId);
   S.imp.syncBalance = parsed.debt != null && !!parsed.statementDate;
@@ -252,7 +252,7 @@ function viewImport() {
     <select data-imp="from">${activePayments().filter(p => p.id !== I.paymentId).map(p =>
       `<option value="${p.id}" ${p.id === I.fromId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>` : '';
 
-  const pays = activePayments().map(p => `<option value="${p.id}" ${p.id === I.paymentId ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
+  const pays = activePayments().filter(p => p.kind !== 'dis').map(p => `<option value="${p.id}" ${p.id === I.paymentId ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
   const section = (title, note, html) => html ? `<h3>${title.replace(/ \((\d+)\)$/, ' <span class="cnt">$1</span>')}</h3>${note ? `<p class="muted">${note}</p>` : ''}<div class="impgroup">${html}</div>` : '';
 
   return `<section>

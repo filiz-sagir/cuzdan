@@ -84,7 +84,9 @@ const DEFAULT_CATEGORIES = {
 };
 // [ad, tür]  tür: 'nakit' | 'banka' | 'kart' (kredi kartı)
 const DEFAULT_PAYMENTS = [['Nakit', 'nakit'], ['Enpara Kredi Kartı', 'kart'], ['Kuveyt Türk Kredi Kartı', 'kart'], ['Banka Kartı', 'banka']];
-const KIND_LABEL = { nakit: 'Nakit', banka: 'Banka hesabı', kart: 'Kredi kartı' };
+const KIND_LABEL = { nakit: 'Nakit', banka: 'Banka Hesabı', kart: 'Kredi Kartı', dis: 'Hesap Dışı' };
+// Hesap Dışı: gelir/gider raporlara girer ama hiçbir bakiyeye yansımaz (ör. eşin maaşı)
+const isExt = (pid) => payById(pid)?.kind === 'dis';
 const TYPE_LABEL = { gider: 'Gider', gelir: 'Gelir', transfer: 'Transfer' };
 
 // ---------------------------------------------------------------------
@@ -206,7 +208,8 @@ async function setBalanceAt(pid, target, date, skip = null) {
 
 function balanceHtml(p) {
   const b = balanceOf(p.id);
-  if (p.kind === 'kart') return b === 0 ? `<b class="muted">Borç yok</b>`
+  if (p.kind === 'dis') return `<b class="muted">Bakiyesi Tutulmaz</b>`;
+  if (p.kind === 'kart') return b === 0 ? `<b class="muted">Borç Yok</b>`
     : b < 0 ? `<b class="gider">Borç ${money(-b)}</b>` : `<b class="gelir">Alacak ${money(b)}</b>`;
   return `<b class="${b < 0 ? 'gider' : ''}">${money(b)}</b>`;
 }
@@ -454,12 +457,12 @@ async function saveDraft() {
   };
   await DB.put('transactions', t);
   if (existing) Object.assign(existing, t); else S.transactions.push(t);
-  S.meta.lastPaymentId = d.paymentId;
+  if (!isExt(d.paymentId)) S.meta.lastPaymentId = d.paymentId; // varsayılan hesap Hesap Dışı olmasın
   learnRule(t);
   if (d.receiptMerchant) learnRule({ ...t, bankNote: d.receiptMerchant }); // fişteki firma adı → kategori
   await saveMeta();
   toast(existing ? 'Güncellendi' : `${isRefund(t) ? 'İade ' : ''}Kaydedildi: ${money(Math.abs(amount))}`);
-  S.draft = newDraft({ type: d.type, paymentId: d.paymentId });
+  S.draft = newDraft({ type: d.type, paymentId: isExt(d.paymentId) ? null : d.paymentId });
   if (existing) { S.month = t.date.slice(0, 7); go('list'); } else render();
 }
 
@@ -499,6 +502,16 @@ async function deleteTransaction(id) {
 // 5) KAYITLAR EKRANI
 // ---------------------------------------------------------------------
 const txOfMonth = (ym) => S.transactions.filter(t => t.date.startsWith(ym));
+function totalsHtml(list) {
+  const tot = totals(list);
+  const ext = (type) => list.filter(t => t.type === type && isExt(t.paymentId)).reduce((s, t) => s + t.amount, 0);
+  const note = (v) => v ? `<small class="extnote">Hesap Dışı ${money(v)}</small>` : '';
+  return `<div class="totals">
+      <div><small>Gelir</small><b class="gelir">${money(tot.gelir)}</b>${note(ext('gelir'))}</div>
+      <div><small>Gider</small><b class="gider">${money(tot.gider)}</b>${note(ext('gider'))}</div>
+      <div><small>Net</small><b>${money(tot.net)}</b></div>
+    </div>`;
+}
 function totals(list) {
   const gelir = list.filter(t => t.type === 'gelir').reduce((s, t) => s + t.amount, 0);
   const gider = list.filter(t => t.type === 'gider').reduce((s, t) => s + t.amount, 0);
@@ -583,11 +596,7 @@ function listBody() {
 
   const filtered = S.filter.q || filterPills().length;
   return `
-    <div class="totals">
-      <div><small>Gelir</small><b class="gelir">${money(tot.gelir)}</b></div>
-      <div><small>Gider</small><b class="gider">${money(tot.gider)}</b></div>
-      <div><small>Net</small><b>${money(tot.net)}</b></div>
-    </div>
+    ${totalsHtml(list)}
     <p class="muted count">${list.length} Kayıt${filtered ? ' · Filtreli' : ''}</p>
 
     ${days || `<p class="empty">${filtered ? 'Filtreye uyan kayıt yok.' : 'Bu ay kayıt yok.'}</p>`}
@@ -638,6 +647,7 @@ function viewReport() {
   const byCat = splitSum(gider, partShares(rootName));
   const byPay = groupSum(gider, t => payById(t.paymentId)?.name || '?');
   const byPerson = splitSum(gider, personShares);
+  const byPersonIn = splitSum(list.filter(t => t.type === 'gelir'), personShares);
 
   // Son 6 ay gelir/gider
   const months = Array.from({ length: 6 }, (_, i) => shiftMonth(S.month, i - 5));
@@ -654,16 +664,13 @@ function viewReport() {
 
   return `<section>
     ${monthNav()}
-    ${hasBudget() ? budgetSection() : `<div class="totals">
-      <div><small>Gelir</small><b class="gelir">${money(tot.gelir)}</b></div>
-      <div><small>Gider</small><b class="gider">${money(tot.gider)}</b></div>
-      <div><small>Net</small><b>${money(tot.net)}</b></div>
-    </div>
+    ${hasBudget() ? budgetSection() : `${totalsHtml(list)}
     <button class="ghost wide" data-act="budEdit">＋ Bütçe Oluştur</button>`}
     <h3>Hesaplar</h3>
-    <div class="tree">${activePayments().map(p => `<div class="treeitem"><span>${esc(p.name)}<br><small class="muted">${KIND_LABEL[p.kind]}</small></span>${balanceHtml(p)}</div>`).join('')}</div>
+    <div class="tree">${activePayments().filter(p => p.kind !== 'dis').map(p => `<div class="treeitem"><span>${esc(p.name)}<br><small class="muted">${KIND_LABEL[p.kind]}</small></span>${balanceHtml(p)}</div>`).join('')}</div>
     <h3>Kategoriye Göre Gider</h3>
     ${byCat.length ? bars(byCat, 'gider') : '<p class="empty">Gider yok.</p>'}
+    ${byPersonIn.length > 1 || byPersonIn.some(([k]) => k !== 'Ortak') ? `<h3>Kişiye Göre Gelir</h3>${bars(byPersonIn, 'gelir')}` : ''}
     <h3>Kişiye Göre Gider</h3>
     ${byPerson.length ? bars(byPerson, 'person') : '<p class="empty">Gider yok.</p>'}
     <h3>Ödeme Türüne Göre Gider</h3>
@@ -837,10 +844,10 @@ function payEditForm(p) {
     <h3>${p ? 'Hesabı Düzenle' : 'Yeni Hesap'}</h3>
     <label>Ad <input id="mName" value="${esc(p?.name || '')}"></label>
     <label>Tür <select id="mKind">${Object.entries(KIND_LABEL).map(([k, v]) => `<option value="${k}" ${k === kind ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-    <label>Kartın Son 4 Hanesi
+ ${kind === 'dis' ? '' : `<label>Kartın Son 4 Hanesi
       <input id="mCards" inputmode="decimal" value="${esc((p?.cardLast4 || []).join(', '))}" placeholder="1234, 5678"></label>
     <label>Başlangıç Bakiyesi <input id="mOpening" inputmode="decimal" value="${opening ? amountText(opening) : ''}" placeholder="0,00"></label>
-    ${p ? `<button class="ghost wide" data-act="balFix" data-id="${p.id}">Bakiyeyi Eşitle</button>` : ''}
+    ${p ? `<button class="ghost wide" data-act="balFix" data-id="${p.id}">Bakiyeyi Eşitle</button>` : ''}`}
     <button class="primary" data-act="paySave" data-id="${p?.id || ''}">Kaydet</button>
     ${p ? `<button class="ghost wide" data-act="payArchive" data-id="${p.id}">${p.archived ? 'Göster' : 'Gizle'}</button>
       ${!used ? `<button class="danger wide" data-act="payDelete" data-id="${p.id}">Sil</button>` : ''}` : ''}
@@ -876,10 +883,10 @@ async function paySave(id) {
   const name = $('#mName').value.trim();
   if (!name) return toast('Ad gir');
   const kind = $('#mKind').value;
-  const raw = parseAmount($('#mOpening').value) || 0;
-  const opening = kind === 'kart' ? -Math.abs(raw) : raw; // kart borcu eksi tutulur
+  const raw = parseAmount($('#mOpening')?.value) || 0;
+  const opening = kind === 'dis' ? 0 : kind === 'kart' ? -Math.abs(raw) : raw; // kart borcu eksi tutulur
   let p = id ? payById(id) : null;
-  const cardLast4 = [...new Set(($('#mCards').value.match(/\d{4}/g) || []))]; // fiş okuturken kartı tanımak için
+  const cardLast4 = [...new Set(($('#mCards')?.value.match(/\d{4}/g) || []))]; // fiş okuturken kartı tanımak için
   if (p) Object.assign(p, { name, kind, opening, cardLast4 });
   else { p = { id: uid(), name, kind, opening, cardLast4, order: S.payments.length, archived: false }; S.payments.push(p); }
   await DB.put('payments', p);
@@ -977,6 +984,7 @@ function buildWorkbook(list) {
   // Hesap bakiyeleri (tüm kayıtlara göre, bugün itibarıyla)
   const hrows = [['Hesap', 'Tür', 'Başlangıç Bakiyesi', 'Güncel Bakiye', 'Açıklama'],
     ...S.payments.map(p => { const b = balanceOf(p.id);
+      if (p.kind === 'dis') return [p.name, KIND_LABEL[p.kind], '', '', 'Bakiyesi Tutulmaz'];
       return [p.name, KIND_LABEL[p.kind], p.opening || 0, b, p.kind === 'kart' ? (b < 0 ? 'Borç' : '') : ''];
     })];
   XLSX.utils.book_append_sheet(wb, sheetFrom(hrows, [26, 14, 18, 16, 10], [2, 3]), 'Hesaplar');
@@ -1143,6 +1151,10 @@ document.addEventListener('DOMContentLoaded', async function init() {
   await openDB();
   await loadAll();
   if (!S.categories.length && !S.payments.length) { await seedDefaults(); await loadAll(); }
+  // Hazır "Hesap Dışı" hesabı (yoksa eklenir; ilk kurulumda da)
+  if (!S.payments.some(p => p.kind === 'dis')) {
+    S.payments.push({ id: uid(), name: 'Hesap Dışı', kind: 'dis', opening: 0, cardLast4: [], order: 999, archived: false });
+  }
   await DB.putMany('payments', S.payments); // eski sürümden gelen hesaplara eklenen 'tür' bilgisini kaydet
   cleanupPhotos(); // hiçbir kayda bağlı olmayan fotoğrafları sil (photos.js)
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
