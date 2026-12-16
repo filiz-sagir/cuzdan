@@ -60,7 +60,7 @@ function cardWarnings() {
     .map(({ p, d }) => {
       const when = d.days < 0 ? `${-d.days} Gün Geçti` : d.days === 0 ? 'Bugün' : d.days === 1 ? 'Yarın' : `${d.days} Gün Sonra`;
       return `<div class="warn cardwarn ${d.days <= 1 ? 'urgent' : ''}" data-act="dueInfo" data-id="${p.id}">
-        <span><b>${esc(p.name)}</b> · Son Ödeme ${when}<br>${money(d.amount)}</span>
+        <span><b>${esc(p.name)}</b><br>Son Ödeme ${when} · ${money(d.amount)}</span>
         <button class="warnact" data-act="payCard" data-id="${p.id}">Öde</button></div>`;
     }).join('');
 }
