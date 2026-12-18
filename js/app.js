@@ -390,7 +390,7 @@ function viewAdd() {
         <input type="file" id="receiptFile" accept="image/*" hidden></label>` : ''}
       <div class="scanbar"><div></div></div>
     </div>
-    ${repeatRow(d)}
+    ${d.id ? editInfoLine(d) : repeatRow(d)}
     ${body}
     ${d.photoIds.length ? `<h3>Fotoğraf</h3>${photoPicker(d.photoIds)}` : ''}
 

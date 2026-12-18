@@ -294,3 +294,8 @@ a { color: var(--accent); }
 .repeatrow .instline { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
 .repeatrow .instline .sel { width: 84px; flex: none; }
 .repeatrow .small { font-size: 13px; margin: 6px 0 0; }
+
+.infoline { display: block; width: 100%; margin: 10px 0 0; padding: 0; background: none; border: 0; text-align: left;
+  font-size: 14px; color: var(--muted); }
+.infoline.link { color: var(--accent); }
+.infoline i { font-style: normal; }

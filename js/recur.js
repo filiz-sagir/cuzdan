@@ -41,6 +41,17 @@ function repeatRow(d) {
   </div>`;
 }
 
+// Güncelleme ekranında: kayıt tekrarlıysa ya da taksitse tek satır bilgi
+function editInfoLine(d) {
+  const t = d.id && S.transactions.find(x => x.id === d.id);
+  if (!t) return '';
+  if (t.inst) return `<p class="infoline">Taksit ${t.inst.no}/${t.inst.of} · Toplam ${money(t.inst.total)}</p>`;
+  if (!t.recurId) return '';
+  const r = recurById(t.recurId);
+  if (!r) return `<p class="infoline">↻ Her Ay · Tekrar Bitti</p>`;
+  return `<button class="infoline link" data-act="recurEdit" data-id="${r.id}">↻ Her Ay · ${r.day}. Gün · Sonraki ${fmtDM(r.next)} <i>›</i></button>`;
+}
+
 // Kaydet: taksitli ya da her ay tekrarlanan kayıt. t: saveDraft'ın hazırladığı kayıt.
 async function saveRepeat(d, t) {
   if (d.repeat === 'taksit' && canInstall(d)) {
@@ -142,6 +153,7 @@ Object.assign(actions, {
     await saveMeta(); closeModal(); toast('Bu Ay Atlandı'); render();
   },
   recurEdit: (el) => {
+    readDraftInputs(); // güncelleme ekranındaki yazılanlar kaybolmasın
     const r = recurById(el.dataset.id);
     openModal(`
       <h3>${esc(recurTitle(r))}</h3>
