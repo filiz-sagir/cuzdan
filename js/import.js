@@ -230,6 +230,13 @@ async function startImport(file) {
   if (!parser) { alert('Bu ekstre biçimi henüz tanınmıyor. Şu an tanınan: ' + PARSERS.map(p => p.name).join(', ')); return; }
   const parsed = parser.parse(lines);
   if (!parsed.lines.length) { alert('Ekstrede işlem satırı bulunamadı.'); return; }
+  if (parser.account) { // banka hesap hareketleri (import-account.js)
+    const banks = activePayments().filter(p => p.kind !== 'kart' && p.kind !== 'dis');
+    const pay = banks.find(p => parser.payHint.test(p.name)) || banks.find(p => p.kind === 'banka') || banks[0];
+    S.imp = { parser, parsed, paymentId: pay?.id, fileName: file.name, syncBalance: !!parsed.closing };
+    analyzeAccount(S.imp);
+    return go('import');
+  }
   const pay = activePayments().find(p => parser.payHint.test(p.name)) || activePayments().find(p => p.kind !== 'dis');
   S.imp = { parser, parsed, paymentId: pay?.id, fileName: file.name };
   S.imp.fromId = defaultFrom(S.imp.paymentId);
@@ -257,6 +264,7 @@ function impRow(r, i, extra = '') {
 function viewImport() {
   const I = S.imp;
   if (!I) { S.tab = 'list'; return viewList(); }
+  if (I.parser.account) return viewAccountImport();
   const idx = (r) => I.rows.indexOf(r);
   const live = I.rows.filter(r => !r.already);
   const matched = live.filter(r => r.matchId && r.kind !== 'odeme');
@@ -324,6 +332,7 @@ function viewImport() {
 // ---------------------------------------------------------------------
 async function applyImport() {
   const I = S.imp;
+  if (I.parser.account) return applyAccountImport();
   const stmtInfo = (r) => ({ key: r.key, bank: I.parser.id, statementDate: I.parsed.statementDate });
   let nMatch = 0, nNew = 0;
   const changed = [];
@@ -399,7 +408,7 @@ document.addEventListener('change', (e) => {
     r.catId = el.value;
     let n = 0;
     S.imp.rows.forEach(o => {
-      if (o !== r && !o.matchId && !o.already && merchantKey(o.desc) === key && (o.catId === '' || o.catId === old)) { o.catId = el.value; n++; }
+      if (o !== r && !o.matchId && !o.already && o.type === r.type && merchantKey(o.desc) === key && (o.catId === '' || o.catId === old)) { o.catId = el.value; n++; }
     });
     if (n) { render(); toast(`Aynı firmanın ${n} satırına da uygulandı`); }
   }
@@ -408,7 +417,11 @@ document.addEventListener('change', (e) => {
     if (el.value) S.imp.rows.forEach(o => { if (o !== r && o.matchId === el.value) o.matchId = null; });
     r.matchId = el.value || null; r.selected = true; render();
   }
-  if (el.dataset.imp === 'pay') { S.imp.paymentId = el.value; if (S.imp.fromId === el.value) S.imp.fromId = defaultFrom(el.value); analyze(S.imp); render(); }
+  if (el.dataset.imp === 'pay') {
+    S.imp.paymentId = el.value;
+    if (S.imp.parser.account) { analyzeAccount(S.imp); return render(); }
+    if (S.imp.fromId === el.value) S.imp.fromId = defaultFrom(el.value); analyze(S.imp); render();
+  }
   if (el.dataset.imp === 'sync') { S.imp.syncBalance = el.checked; return; }
   if (el.dataset.imp === 'from') { S.imp.fromId = el.value; render(); }
 });

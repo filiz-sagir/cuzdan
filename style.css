@@ -305,3 +305,14 @@ a { color: var(--accent); }
 .treeitem b.transfer { color: var(--transfer); }
 .bar.tap { cursor: pointer; }
 .bar.tap:active { opacity: .6; }
+
+/* ----- Hesap hareketleri yükleme ----- */
+.impamt.out { color: var(--gider); } .impamt.in { color: var(--gelir); }
+.impsel { display: flex; gap: 6px; margin-top: 6px; }
+.impsel select { min-width: 0; flex: 1; }
+.impsel .imptype { flex: none; width: 96px; }
+select.bad { border-color: var(--gider); }
+.impsel select { margin-top: 0; width: auto; }
+.impsel select:last-child { flex: 1 1 0; }
+.improw:has(> .impsel) { flex-wrap: wrap; }
+.improw > .impsel { flex-basis: 100%; padding-left: 30px; margin-top: 0; }

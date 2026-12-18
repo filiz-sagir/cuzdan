@@ -161,12 +161,12 @@ function descendantIds(id) {
 function sourceBadges(t) {
   let h = '';
   if (t.fromReceipt) h += '<span class="badge fis" title="Fişten okundu">F</span>';
-  if (t.stmt) h += t.source === 'ekstre'
+  if (t.stmt || t.acct) h += t.source === 'ekstre'
     ? '<span class="badge stmtnew" title="Ekstreden eklendi">E</span>'
     : '<span class="badge" title="Ekstre ile eşleşti">✓</span>';
   return h;
 }
-const statusOf = (t) => t.stmt ? (t.source === 'ekstre' ? 'Ekstreden Eklendi' : 'Ekstre İle Doğrulandı') : 'Elle Girildi';
+const statusOf = (t) => t.stmt || t.acct ? (t.source === 'ekstre' ? 'Ekstreden Eklendi' : 'Ekstre İle Doğrulandı') : 'Elle Girildi';
 
 // Firma adını karşılaştırılabilir hale getirir: "TRENDYOL.COM  ISTANBUL TR" → "TRENDYOL COM"
 function merchantKey(desc) {
@@ -488,6 +488,7 @@ async function saveDraft() {
     source: existing?.source || 'manuel',
     fromReceipt: d.fromReceipt || existing?.fromReceipt || undefined,
     stmt: existing?.stmt,
+    acct: existing?.acct,
     inst: existing?.inst,
     recurId: existing?.recurId,
     recurPeriod: existing?.recurPeriod,

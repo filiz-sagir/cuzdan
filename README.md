@@ -53,7 +53,7 @@ Sık yapılacak değişiklikler:
 
 ## Ekstre yükleme
 Hareketler veya Ayarlar › "Kredi kartı ekstresi yükle". PDF telefonda okunur, hiçbir yere gönderilmez.
-- Tanınan bankalar: **Enpara** ve **Kuveyt Türk** kredi kartı ekstreleri. Dövizli işlemlerde yabancı tutar açıklamanın sonuna eklenir (ör. "· 199.00 Danish Krone").
+- Tanınan dosyalar: **Enpara** ve **Kuveyt Türk** kredi kartı ekstreleri, **Enpara hesap hareketleri**. Dövizli işlemlerde yabancı tutar açıklamanın sonuna eklenir (ör. "· 199.00 Danish Krone").
 - Eşleşen kaydın "Ekstre açıklaması" bankanın yazdığı metinle güncellenir (fişten gelen firma adının yerine).
 - **Eşleşme:** aynı ödeme türü + aynı tutar + tarih farkı en fazla 3 gün (`MATCH_DAYS`).
   Aynı tutarda birden fazla aday varsa onay ekranında seçtirilir.
@@ -132,3 +132,6 @@ Rapor'daki çubuklara (kategori, kişi, ödeme türü) dokununca o ayın hareket
 
 ## Sıralama
 Kategoriler (ana ve alt kategoriler ayrı ayrı) ve kişiler alfabetik; "Diğer…" ile başlayanlar en sonda. Hesaplar türe göre (Nakit, Banka, Kart, Hesap Dışı), tür içinde alfabetik. Filtredeki kategori listesi Gider ve Gelir başlıkları altında.
+
+## Hesap hareketleri
+Aynı "Ekstre Yükle" butonuyla bankanın hesap hareketleri PDF'i de yüklenir (şu an Enpara). Her hareket uygulamadaki kayıtlarla eşleştirilir (aynı tutar, ±3 gün; gider, gelir ve transferler). Eşleşmeyenler için tür önerilir: çıkış → Gider, giriş → Gelir, kredi kartı ödemesi → Transfer (kart açıklamadan tahmin edilir, belli değilse seçilir). Kategori ve transfer hedefi öğrenilir. Karttan gelen kart ödemesi transferi, hesap hareketindeki aynı ödemeyle eşleşir; iki kez sayılmaz. "Bakiyeyi Eşitle" hesabı dosyadaki son bakiyeye eşitler. Uzun açıklamalar birden fazla satıra bölünmüşse birleştirilir.
