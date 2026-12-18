@@ -479,6 +479,7 @@ async function saveDraft() {
     stmt: existing?.stmt,
     inst: existing?.inst,
     recurId: existing?.recurId,
+    recurPeriod: existing?.recurPeriod,
     createdAt: existing?.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
@@ -643,7 +644,7 @@ function listBody() {
       <button class="tx" data-type="${isRefund(t) ? 'iade' : t.type}" data-act="edit" data-id="${t.id}">
         <div class="txmain">
           <div class="txcat">${sourceBadges(t)}${t.photoIds?.length ? '📎 ' : ''}${esc(txTitle(t))}</div>
-          <div class="txsub">${esc([t.type === 'transfer' ? 'Transfer' : payById(t.paymentId)?.name, isRefund(t) ? 'İade' : '', instLabel(t), t.recurId ? 'Her Ay' : '', personNames(t), t.note, t.bankNote].filter(Boolean).join(' · '))}</div>
+          <div class="txsub">${esc([t.type === 'transfer' ? 'Transfer' : payById(t.paymentId)?.name, isRefund(t) ? 'İade' : '', instLabel(t), recurTag(t), personNames(t), t.note, t.bankNote].filter(Boolean).join(' · '))}</div>
         </div>
         <div class="txamt ${isRefund(t) ? 'iade' : t.type}">${t.type === 'transfer' ? '⇄ ' : isRefund(t) ? '↩︎ +' : signed(t) < 0 ? '−' : '+'}${money(Math.abs(t.amount))}</div>
       </button>`).join('')}`).join('');
@@ -1016,7 +1017,7 @@ function buildWorkbook(list) {
       p.amount, t.type === 'transfer' ? 0 : t.type === 'gider' ? -p.amount : p.amount,
       payById(t.paymentId)?.name || '', payById(t.toId)?.name || '',
       p.categoryId ? rootOf(p.categoryId)?.name || '' : '', p.categoryId ? catPath(p.categoryId) : '',
-      (p.personIds || []).map(id => personById(id)?.name || '?').join(', '), t.note || '', t.bankNote || '', [statusOf(t), instLabel(t), t.recurId ? 'Her Ay' : ''].filter(Boolean).join(' · '),
+      (p.personIds || []).map(id => personById(id)?.name || '?').join(', '), t.note || '', t.bankNote || '', [statusOf(t), instLabel(t), recurTag(t)].filter(Boolean).join(' · '),
       t.fromReceipt ? 'Evet' : '', ps.length > 1 ? `${i + 1}/${ps.length}` : '', t.amount]);
   })];
   XLSX.utils.book_append_sheet(wb, sheetFrom(rows, [11, 9, 9, 12, 13, 22, 22, 16, 30, 18, 30, 30, 20, 13, 7, 12], [3, 4, 15], [0]), 'İşlemler');
@@ -1193,7 +1194,8 @@ document.addEventListener('change', (e) => {
   const el = e.target, d = S.draft;
   if (el.id === 'mKind') $('#mCardBox')?.toggleAttribute('hidden', el.value !== 'kart');
   // Tarih değişince "her ayın X. günü" yazısı seçilen tarihe göre güncellenir
-  if (el.id === 'date' && d) { d.date = el.value; const r = $('#recurDay'); if (r) r.textContent = recurDayText(el.value); }
+  if (el.id === 'date' && d) { d.date = el.value; const r = $('#recurDay'); if (r) r.textContent = recurDayText(el.value, d.period); }
+  if (el.id === 'period') { d.period = el.value; $('#recurDay').textContent = recurDayText(d.date, d.period); }
   if (el.id === 'instN') { readDraftInputs(); d.instN = +el.value; render(); }
   if (el.id === 'cat') d.categoryIds = el.value ? [el.value] : [];
   if (el.classList.contains('splitcat')) d.splits[+el.dataset.i].categoryId = el.value;

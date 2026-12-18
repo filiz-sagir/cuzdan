@@ -119,9 +119,10 @@ Dönem borcu = hesap kesim günündeki borç − o günden sonra karta yapılan 
 Rapor › Hesaplar'ın üstünde Varlık / Borç / Net Varlık görünür (güncel bakiyelerle). Eksi bakiyeler borç sayılır, Hesap Dışı hesaplar sayılmaz. Bir hesabı (ör. yatırım) toplamın dışında tutmak için hesap ayarında **Varlığa Dahil Etme**'yi işaretle: bakiyesi tutulmaya ve hareketleri kategorilere göre raporlanmaya devam eder, yalnızca Net Varlık'a girmez; ayrıca "Hariç" olarak gösterilir.
 
 ## Tekrar ve Taksit (↻)
-Ekle ekranında tutarın yanındaki **↻** ile açılır; dokunulmazsa form değişmez.
+Ekle ekranında tutarın yanındaki **↻** ile açılır (Tek Sefer · Tekrarla · Taksit); dokunulmazsa form değişmez.
 - **Taksit** (sadece kredi kartı gideri): toplam tutar ve taksit sayısı girilir, her ay için ayrı kayıt açılır ("Taksit 2/6"). Kuruş farkı ilk taksite eklenir. İleri tarihli taksitler bakiyeye günü gelince yansır. Ekstre yüklenince bankanın taksit satırı, taksit numarasına göre bu kayıtla eşleşir. Silerken "Sadece Bu Taksit" ya da "Tüm Taksitler" seçilir.
-- **Her Ay**: kayıt bir kez girilir; sonraki aylarda kendiliğinden kayıt açılmaz, günü gelince Ekle ekranının üstünde sorulur (Kaydet, ya da dokunup tutarı değiştir / Bu Ay Atla). Ayarlar › Tekrarlayanlar'dan düzenlenir veya bitirilir (bu satır yalnızca tekrarlayan kayıt varsa görünür).
+- **Tekrarla** (Her Hafta / Her Ay / Her Yıl): kayıt bir kez girilir; sonraki tarih kaydın tarihinden hesaplanır (hafta: 7 gün sonra, ay: ayın aynı günü, yıl: aynı gün ve ay). Kendiliğinden kayıt açılmaz; günü gelince Ekle ekranının üstünde sorulur (Kaydet, ya da dokunup tutarı değiştir / Bu Sefer Atla). Gecikenler sırayla sorulur.
+- **Ayarlar › Tekrarlayanlar** (yalnızca tekrarlayan kayıt varsa görünür): periyot, sonraki tarih, tutar, hesap, kategori ve not değiştirilir ya da tekrar bitirilir. Değişiklik sonraki kayıtlara uygulanır, girilmiş kayıtlar değişmez. Kaydın güncelleme ekranındaki "↻ …" satırı da bu pencereyi açar.
 - Hesap bakiyeleri bugüne kadarki kayıtlarla hesaplanır.
 
 Geri dönüş noktası: bu özellikten önceki sürüm `f4326d7` kaydı.

@@ -299,3 +299,4 @@ a { color: var(--accent); }
   font-size: 14px; color: var(--muted); }
 .infoline.link { color: var(--accent); }
 .infoline i { font-style: normal; }
+.repeatrow .instline #period { width: 140px; }

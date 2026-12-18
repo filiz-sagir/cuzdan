@@ -1,12 +1,13 @@
 // =====================================================================
 // TEKRARLAYAN KAYITLAR ve TAKSİT
 //
-// Ekle ekranındaki ↻ butonu: Tek Sefer · Her Ay · Taksit
+// Ekle ekranındaki ↻ butonu: Tek Sefer · Tekrarla · Taksit
 //  - Taksit (sadece kredi kartı gideri): toplam tutar taksit sayısına bölünür,
 //    her ay için ayrı kayıt açılır. Kayıtta t.inst = {g, no, of, total}.
 //    İleri tarihli taksitler bakiyeye günü gelince yansır (balanceOf bugüne kadar sayar).
-//  - Her Ay: kayıt bir kez girilir; S.meta.recurring'e şablon olarak saklanır.
-//    Zamanı gelince Ekle ekranının üstünde sorulur, kendiliğinden kayıt açılmaz.
+//  - Tekrarla (Her Hafta / Her Ay / Her Yıl): kayıt bir kez girilir; S.meta.recurring'e
+//    şablon olarak saklanır: {id, period, day, next, tpl}. Sonraki tarih kaydın tarihinden
+//    hesaplanır. Zamanı gelince Ekle ekranının üstünde sorulur, kendiliğinden kayıt açılmaz.
 // =====================================================================
 'use strict';
 
@@ -23,7 +24,24 @@ function addMonths(iso, n, day = +iso.slice(8, 10)) {
 const fmtDM = (iso) => iso.split('-').reverse().slice(0, 2).join('.');
 const instLabel = (t) => t.inst ? `Taksit ${t.inst.no}/${t.inst.of}` : '';
 
-const recurDayText = (iso) => `Her ay ${+(iso || todayISO()).slice(8, 10)}. gün sorulur.`;
+// Periyot: hafta → 7 gün sonra; ay → ayın aynı günü; yıl → aynı gün ve ay
+const PERIODS = { hafta: 'Her Hafta', ay: 'Her Ay', yil: 'Her Yıl' };
+const WEEKDAYS = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+const weekday = (iso) => WEEKDAYS[new Date(iso + 'T12:00:00').getDay()];
+const fmtLong = (iso) => `${+iso.slice(8, 10)} ${MONTHS[+iso.slice(5, 7) - 1]}`;
+function nextAfter(iso, period = 'ay', day = +iso.slice(8, 10)) {
+  if (period === 'hafta') { const t = new Date(iso + 'T12:00:00'); t.setDate(t.getDate() + 7); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; }
+  return addMonths(iso, period === 'yil' ? 12 : 1, day);
+}
+const periodOf = (r) => r.period || 'ay';
+// "Her Hafta · Salı", "Her Ay · 2. Gün", "Her Yıl · 2 Aralık"
+function periodLabel(r) {
+  const p = periodOf(r);
+  return `${PERIODS[p]} · ${p === 'hafta' ? weekday(r.next) : p === 'yil' ? fmtLong(r.next) : r.day + '. Gün'}`;
+}
+// Kayıt girildiği andaki periyodu taşır; periyot sonradan değişse de eski kayıtlar değişmez
+const recurTag = (t) => !t.recurId ? '' : PERIODS[t.recurPeriod] || (recurById(t.recurId) ? PERIODS[periodOf(recurById(t.recurId))] : 'Tekrar');
+const recurDayText = (iso, period) => { const n = nextAfter(iso || todayISO(), period); return `Sonraki ${fmtLong(n)} ${weekday(n)}`; };
 // Ekle formunda ↻ ile açılan satır
 function canInstall(d) { return d.type === 'gider' && !d.refund && !d.splits && payById(d.paymentId)?.kind === 'kart'; }
 function repeatRow(d) {
@@ -33,11 +51,13 @@ function repeatRow(d) {
   const total = Math.abs(parseAmount(d.amount) || 0);
   const n = d.instN || 3;
   return `<div class="repeatrow">
-    <div class="chips">${chip(null, 'Tek Sefer')}${chip('ay', 'Her Ay')}${canInstall(d) ? chip('taksit', 'Taksit') : ''}</div>
+    <div class="chips">${chip(null, 'Tek Sefer')}${chip('tekrar', 'Tekrarla')}${canInstall(d) ? chip('taksit', 'Taksit') : ''}</div>
     ${d.repeat === 'taksit' ? `<div class="instline">
       <select id="instN" class="sel">${Array.from({ length: 35 }, (_, i) => i + 2).map(k => `<option ${k === n ? 'selected' : ''}>${k}</option>`).join('')}</select>
       <span class="muted">Taksit${total ? ` · Aylık ${money(Math.round(total / n * 100) / 100)}` : ''}</span></div>` : ''}
-    ${d.repeat === 'ay' ? `<p id="recurDay" class="muted small">${recurDayText(d.date)}</p>` : ''}
+    ${d.repeat === 'tekrar' ? `<div class="instline">
+      <select id="period" class="sel">${Object.entries(PERIODS).map(([k, v]) => `<option value="${k}" ${k === (d.period || 'ay') ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <span id="recurDay" class="muted">${recurDayText(d.date, d.period)}</span></div>` : ''}
   </div>`;
 }
 
@@ -48,8 +68,8 @@ function editInfoLine(d) {
   if (t.inst) return `<p class="infoline">Taksit ${t.inst.no}/${t.inst.of} · Toplam ${money(t.inst.total)}</p>`;
   if (!t.recurId) return '';
   const r = recurById(t.recurId);
-  if (!r) return `<p class="infoline">↻ Her Ay · Tekrar Bitti</p>`;
-  return `<button class="infoline link" data-act="recurEdit" data-id="${r.id}">↻ Her Ay · ${r.day}. Gün · Sonraki ${fmtDM(r.next)} <i>›</i></button>`;
+  if (!r) return `<p class="infoline">↻ Tekrar Bitti</p>`;
+  return `<button class="infoline link" data-act="recurEdit" data-id="${r.id}">↻ ${periodLabel(r)} · Sonraki ${fmtDM(r.next)} <i>›</i></button>`;
 }
 
 // Kaydet: taksitli ya da her ay tekrarlanan kayıt. t: saveDraft'ın hazırladığı kayıt.
@@ -66,15 +86,16 @@ async function saveRepeat(d, t) {
     for (const x of list) { await DB.put('transactions', x); S.transactions.push(x); }
     return `${n} Taksit Kaydedildi: ${money(t.amount)}`;
   }
-  const rid = d.repeat === 'ay' ? uid() : null;
-  if (rid) t.recurId = rid;
+  const rid = d.repeat === 'tekrar' ? uid() : null;
+  if (rid) Object.assign(t, { recurId: rid, recurPeriod: d.period || 'ay' });
   await DB.put('transactions', t);
   S.transactions.push(t);
   if (rid) {
-    const { id, date, createdAt, updatedAt, stmt, source, photoIds, fromReceipt, recurId, ...tpl } = t;
+    const { id, date, createdAt, updatedAt, stmt, source, photoIds, fromReceipt, recurId, recurPeriod, ...tpl } = t;
     const day = +t.date.slice(8, 10);
-    recurList().push({ id: rid, day, next: addMonths(t.date, 1, day), tpl });
-    return `Kaydedildi · Her Ay`;
+    const period = d.period || 'ay';
+    recurList().push({ id: rid, period, day, next: nextAfter(t.date, period, day), tpl });
+    return `Kaydedildi · ${PERIODS[period]}`;
   }
   return null;
 }
@@ -94,7 +115,7 @@ function recurWarnings() {
 // Şablondan kayıt aç; tutar değiştiyse kalemler orantılı ölçeklenir
 async function recurCommit(r, amount = r.tpl.amount, date = r.next) {
   const t = { ...structuredClone(r.tpl), id: uid(), date, amount, photoIds: [], source: 'manuel',
-    recurId: r.id, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+    recurId: r.id, recurPeriod: periodOf(r), createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
   if (t.splits?.length && !near2(amount, r.tpl.amount)) {
     const k = amount / r.tpl.amount;
     let rest = amount;
@@ -102,7 +123,7 @@ async function recurCommit(r, amount = r.tpl.amount, date = r.next) {
   }
   await DB.put('transactions', t);
   S.transactions.push(t);
-  r.next = addMonths(r.next, 1, r.day);
+  r.next = nextAfter(r.next, periodOf(r), r.day);
   await saveMeta();
   return t;
 }
@@ -113,7 +134,7 @@ const recurById = (id) => recurList().find(r => r.id === id);
 function recurPage(back) {
   const items = recurList().map(r => `
     <div class="treeitem">
-      <span>${esc(recurTitle(r))}<br><small class="muted">Her Ay ${r.day}. Gün · ${money(Math.abs(r.tpl.amount))} · Sonraki ${fmtDM(r.next)}</small></span>
+      <span>${esc(recurTitle(r))}<br><small class="muted">${periodLabel(r)} · ${money(Math.abs(r.tpl.amount))} · Sonraki ${fmtDM(r.next)}</small></span>
       <span class="treebtns"><button data-act="recurEdit" data-id="${r.id}">✎</button></span>
     </div>`).join('');
   return `<section>${back('Tekrarlayanlar')}
@@ -136,7 +157,7 @@ Object.assign(actions, {
       <label>Tutar <input id="rAmount" inputmode="decimal" value="${amountText(Math.abs(r.tpl.amount))}"></label>
       <label>Tarih <input id="rDate" type="date" value="${r.next}"></label>
       <button class="primary" data-act="recurSaveForm" data-id="${r.id}">Kaydet</button>
-      <button class="ghost wide" data-act="recurSkip" data-id="${r.id}">Bu Ay Atla</button>
+      <button class="ghost wide" data-act="recurSkip" data-id="${r.id}">Bu Sefer Atla</button>
       <button class="ghost wide" data-act="close">Kapat</button>`);
   },
   recurSaveForm: async (el) => {
@@ -149,38 +170,52 @@ Object.assign(actions, {
   },
   recurSkip: async (el) => {
     const r = recurById(el.dataset.id);
-    r.next = addMonths(r.next, 1, r.day);
-    await saveMeta(); closeModal(); toast('Bu Ay Atlandı'); render();
+    r.next = nextAfter(r.next, periodOf(r), r.day);
+    await saveMeta(); closeModal(); toast('Atlandı'); render();
   },
   recurEdit: (el) => {
     readDraftInputs(); // güncelleme ekranındaki yazılanlar kaybolmasın
-    const r = recurById(el.dataset.id);
+    const r = recurById(el.dataset.id), t = r.tpl;
+    const payOpts = (sel, skip) => activePayments().filter(p => p.id !== skip)
+      .map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${esc(p.name)}</option>`).join('');
     openModal(`
       <h3>${esc(recurTitle(r))}</h3>
-      <label>Tutar <input id="rAmount" inputmode="decimal" value="${amountText(Math.abs(r.tpl.amount))}"></label>
       <div class="row2">
-        <label>Her Ayın Günü <input id="rDay" inputmode="numeric" value="${r.day}"></label>
+        <label>Periyot <select id="rPeriod" class="sel">${Object.entries(PERIODS).map(([k, v]) => `<option value="${k}" ${k === periodOf(r) ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
         <label>Sonraki <input id="rNext" type="date" value="${r.next}"></label>
       </div>
-      <label>Notum <input id="rNote" value="${esc(r.tpl.note || '')}"></label>
+      <label>Tutar <input id="rAmount" inputmode="decimal" value="${amountText(Math.abs(t.amount))}"></label>
+      ${t.type === 'transfer' ? `
+        <label>Nereden <select id="rPay" class="sel">${payOpts(t.paymentId)}</select></label>
+        <label>Nereye <select id="rTo" class="sel">${payOpts(t.toId)}</select></label>` : `
+        <label>${t.type === 'gelir' ? 'Hangi Hesaba' : 'Ödeme Türü'} <select id="rPay" class="sel">${payOpts(t.paymentId)}</select></label>
+        ${t.splits?.length ? `<p class="muted">Kategori: Kalemlere Bölünmüş</p>`
+          : `<label>Kategori <select id="rCat" class="sel">${catOptions(t.type, t.categoryIds[0])}</select></label>`}`}
+      <label>Notum <input id="rNote" value="${esc(t.note || '')}"></label>
+      <p class="muted small">Değişiklik sonraki kayıtlara uygulanır; girilmiş kayıtlar değişmez.</p>
       <button class="primary" data-act="recurEditSave" data-id="${r.id}">Kaydet</button>
       <button class="danger wide" data-act="recurEnd" data-id="${r.id}">Tekrarı Bitir</button>
       <button class="ghost wide" data-act="close">Kapat</button>`);
   },
   recurEditSave: async (el) => {
-    const r = recurById(el.dataset.id);
+    const r = recurById(el.dataset.id), t = r.tpl;
     const raw = parseAmount($('#rAmount').value);
     if (!raw) return toast('Tutar gir');
-    const amount = r.tpl.amount < 0 ? -Math.abs(raw) : Math.abs(raw);
-    if (r.tpl.splits?.length && !near2(amount, r.tpl.amount)) {
-      const k = amount / r.tpl.amount; let rest = amount;
-      r.tpl.splits.forEach((s, i, a) => { s.amount = i < a.length - 1 ? Math.round(s.amount * k * 100) / 100 : Math.round(rest * 100) / 100; rest -= s.amount; });
+    if (t.type === 'transfer' && $('#rPay').value === $('#rTo').value) return toast('Nereye gideceğini seç');
+    const amount = t.amount < 0 ? -Math.abs(raw) : Math.abs(raw);
+    if (t.splits?.length && !near2(amount, t.amount)) {
+      const k = amount / t.amount; let rest = amount;
+      t.splits.forEach((s, i, a) => { s.amount = i < a.length - 1 ? Math.round(s.amount * k * 100) / 100 : Math.round(rest * 100) / 100; rest -= s.amount; });
     }
-    r.tpl.amount = amount;
-    const day = parseInt($('#rDay').value, 10);
-    if (day >= 1 && day <= 31) r.day = day;
-    r.next = $('#rNext').value || r.next;
-    r.tpl.note = $('#rNote').value.trim();
+    t.amount = amount;
+    t.paymentId = $('#rPay').value;
+    if (t.type === 'transfer') t.toId = $('#rTo').value;
+    if ($('#rCat')) t.categoryIds = $('#rCat').value ? [$('#rCat').value] : [];
+    t.note = $('#rNote').value.trim();
+    r.period = $('#rPeriod').value;
+    // Sonraki tarih değiştiyse gün de ondan alınır (her ayın 5'i → sonraki 05.xx)
+    const next = $('#rNext').value;
+    if (next && next !== r.next) { r.next = next; r.day = +next.slice(8, 10); }
     await saveMeta(); closeModal(); render();
   },
   recurEnd: async (el) => {
