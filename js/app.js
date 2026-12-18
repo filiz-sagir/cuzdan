@@ -420,7 +420,7 @@ function viewAdd() {
 }
 
 function stmtButton() {
-  return `<label class="ghost wide filebtn">📄 Ekstre Yükle
+  return `<label class="ghost wide filebtn">📄 Ekstre veya Hesap Hareketi Yükle
     <input type="file" id="stmtFile" accept=".pdf,application/pdf" hidden></label>`;
 }
 
@@ -688,7 +688,6 @@ function viewList() {
     </div>
     ${pills.length ? `<div class="selected">${pills.map(([k, l]) => `<button class="pill" data-act="filterClear" data-k="${k}">${esc(l)} ✕</button>`).join('')}</div>` : ''}
     <div id="listbody">${listBody()}</div>
-    ${stmtButton()}
   </section>`;
 }
 
