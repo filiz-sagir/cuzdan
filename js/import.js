@@ -178,7 +178,9 @@ function analyze(I) {
   // Kart borcu ödemeleri: bu karta yapılmış, eşleşmemiş transferlerle karşılaştırılır
   const transfers = S.transactions.filter(t => t.type === 'transfer' && t.toId === paymentId && !t.stmt);
   for (const r of matchable) {
-    r.cands = pool.filter(t => sameAmount(t, r) && dayDiff(t.date, r.date) <= MATCH_DAYS)
+    // Taksit: banka ekstre tarihine yazar; bizdeki taksit kaydı dönem içinde, aynı taksit numarasıyla eşleşir
+    const instOk = (t) => r.kind === 'taksit' && t.inst && `${t.inst.no}/${t.inst.of}` === r.installment && t.date <= r.date && dayDiff(t.date, r.date) <= 45;
+    r.cands = pool.filter(t => sameAmount(t, r) && (dayDiff(t.date, r.date) <= MATCH_DAYS || instOk(t)))
       .sort((a, b) => dayDiff(a.date, r.date) - dayDiff(b.date, r.date));
   }
   // Az adayı olan satırdan başla ki bir kayıt iki satıra verilmesin

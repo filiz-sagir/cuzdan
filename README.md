@@ -117,3 +117,11 @@ Dönem borcu = hesap kesim günündeki borç − o günden sonra karta yapılan 
 ## Net Varlık
 
 Rapor › Hesaplar'ın üstünde Varlık / Borç / Net Varlık görünür (güncel bakiyelerle). Eksi bakiyeler borç sayılır, Hesap Dışı hesaplar sayılmaz. Bir hesabı (ör. yatırım) toplamın dışında tutmak için hesap ayarında **Varlığa Dahil Etme**'yi işaretle: bakiyesi tutulmaya ve hareketleri kategorilere göre raporlanmaya devam eder, yalnızca Net Varlık'a girmez; ayrıca "Hariç" olarak gösterilir.
+
+## Tekrar ve Taksit (↻)
+Ekle ekranında tutarın yanındaki **↻** ile açılır; dokunulmazsa form değişmez.
+- **Taksit** (sadece kredi kartı gideri): toplam tutar ve taksit sayısı girilir, her ay için ayrı kayıt açılır ("Taksit 2/6"). Kuruş farkı ilk taksite eklenir. İleri tarihli taksitler bakiyeye günü gelince yansır. Ekstre yüklenince bankanın taksit satırı, taksit numarasına göre bu kayıtla eşleşir. Silerken "Sadece Bu Taksit" ya da "Tüm Taksitler" seçilir.
+- **Her Ay**: kayıt bir kez girilir; sonraki aylarda kendiliğinden kayıt açılmaz, günü gelince Ekle ekranının üstünde sorulur (Kaydet, ya da dokunup tutarı değiştir / Bu Ay Atla). Ayarlar › Tekrarlayanlar'dan düzenlenir veya bitirilir (bu satır yalnızca tekrarlayan kayıt varsa görünür).
+- Hesap bakiyeleri bugüne kadarki kayıtlarla hesaplanır.
+
+Geri dönüş noktası: bu özellikten önceki sürüm `oncesi-tekrar-taksit` etiketinde.

@@ -187,6 +187,7 @@ const activePayments = () => S.payments.filter(p => !p.archived).sort((a, b) => 
 // Hesabın bakiyesi: başlangıç + gelirler − giderler ± transferler. Kredi kartında eksi = borç.
 // Hesabın bakiyesi; tarih verilirse o güne kadarki (dahil), skip: sayılmayacak kayıt id'leri
 function balanceOf(pid, until = null, skip = null) {
+  until ||= todayISO(); // ileri tarihli kayıtlar (taksitler) günü gelince sayılır
   let b = payById(pid)?.opening || 0;
   for (const t of S.transactions) {
     if ((until && t.date > until) || skip?.has(t.id)) continue;
@@ -373,7 +374,7 @@ function viewAdd() {
   const backupWarn = backupReminder();
   return `
   <section class="add">
-    ${d.id ? '' : cardWarnings()}
+    ${d.id ? '' : recurWarnings() + cardWarnings()}
     ${backupWarn}
     <div class="seg">
       <button class="${d.type === 'gider' ? 'on gider' : ''}" data-act="type" data-v="gider">Gider</button>
@@ -384,10 +385,12 @@ function viewAdd() {
       ${d.type === 'gider' ? `<button class="refundbtn ${d.refund ? 'on' : ''}" data-act="refund" title="İade">↩︎<span>İade</span></button>` : ''}
       <input id="amount" class="amount ${d.type}${d.type === 'gider' && d.refund ? ' iade' : ''}" inputmode="decimal" autocomplete="off"
         placeholder="0,00 ₺" value="${esc(d.amount)}">
+      ${d.id ? '' : `<button class="repeatbtn ${d.repeatOpen ? 'on' : ''} ${d.type === 'transfer' ? 'solo' : ''}" data-act="repeatToggle" title="Tekrar">↻</button>`}
       ${d.type !== 'transfer' ? `<label class="scanbtn" title="Fiş Okut">${SCAN_ICON}
         <input type="file" id="receiptFile" accept="image/*" hidden></label>` : ''}
       <div class="scanbar"><div></div></div>
     </div>
+    ${repeatRow(d)}
     ${body}
     ${d.photoIds.length ? `<h3>Fotoğraf</h3>${photoPicker(d.photoIds)}` : ''}
 
@@ -474,16 +477,19 @@ async function saveDraft() {
     source: existing?.source || 'manuel',
     fromReceipt: d.fromReceipt || existing?.fromReceipt || undefined,
     stmt: existing?.stmt,
+    inst: existing?.inst,
+    recurId: existing?.recurId,
     createdAt: existing?.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   };
-  await DB.put('transactions', t);
-  if (existing) Object.assign(existing, t); else S.transactions.push(t);
+  let msg = null;
+  if (existing) { await DB.put('transactions', t); Object.assign(existing, t); }
+  else msg = await saveRepeat(d, t);
   if (!isExt(d.paymentId)) S.meta.lastPaymentId = d.paymentId; // varsayılan hesap Hesap Dışı olmasın
   learnRule(t);
   if (d.receiptMerchant) learnRule({ ...t, bankNote: d.receiptMerchant }); // fişteki firma adı → kategori
   await saveMeta();
-  toast(existing ? 'Güncellendi' : `${isRefund(t) ? 'İade ' : ''}Kaydedildi: ${money(Math.abs(amount))}`);
+  toast(existing ? 'Güncellendi' : msg || `${isRefund(t) ? 'İade ' : ''}Kaydedildi: ${money(Math.abs(amount))}`);
   S.draft = newDraft({ type: d.type, paymentId: isExt(d.paymentId) ? null : d.paymentId });
   if (existing) { S.month = t.date.slice(0, 7); go('list'); } else render();
 }
@@ -512,6 +518,11 @@ function editTransaction(id) {
 }
 
 async function deleteTransaction(id) {
+  const tx = S.transactions.find(t => t.id === id);
+  if (tx?.inst) return openModal(`<h3>${instLabel(tx)} · Sil</h3>
+    <button class="danger wide" data-act="instDelete">Sadece Bu Taksit</button>
+    <button class="danger wide" data-act="instDelete" data-all="1">Tüm Taksitler</button>
+    <button class="ghost wide" data-act="close">Vazgeç</button>`);
   if (!confirm('Bu kayıt silinsin mi?')) return;
   await DB.del('transactions', id);
   S.transactions = S.transactions.filter(t => t.id !== id);
@@ -632,7 +643,7 @@ function listBody() {
       <button class="tx" data-type="${isRefund(t) ? 'iade' : t.type}" data-act="edit" data-id="${t.id}">
         <div class="txmain">
           <div class="txcat">${sourceBadges(t)}${t.photoIds?.length ? '📎 ' : ''}${esc(txTitle(t))}</div>
-          <div class="txsub">${esc([t.type === 'transfer' ? 'Transfer' : payById(t.paymentId)?.name, isRefund(t) ? 'İade' : '', personNames(t), t.note, t.bankNote].filter(Boolean).join(' · '))}</div>
+          <div class="txsub">${esc([t.type === 'transfer' ? 'Transfer' : payById(t.paymentId)?.name, isRefund(t) ? 'İade' : '', instLabel(t), t.recurId ? 'Her Ay' : '', personNames(t), t.note, t.bankNote].filter(Boolean).join(' · '))}</div>
         </div>
         <div class="txamt ${isRefund(t) ? 'iade' : t.type}">${t.type === 'transfer' ? '⇄ ' : isRefund(t) ? '↩︎ +' : signed(t) < 0 ? '−' : '+'}${money(Math.abs(t.amount))}</div>
       </button>`).join('')}`).join('');
@@ -783,6 +794,7 @@ function viewSettings() {
       <button class="ghost wide" data-act="personAdd">＋ Kişi Ekle</button></section>`;
   }
 
+  if (page === 'recur') return recurPage(back);
   if (page === 'data') {
     const last = S.meta.lastBackupAt ? new Date(S.meta.lastBackupAt).toLocaleString('tr-TR') : 'Hiç Alınmadı';
     return `<section>${back('Veri')}
@@ -803,6 +815,7 @@ function viewSettings() {
       ${row('cats', 'Kategoriler', `${n('gider')} Gider · ${n('gelir')} Gelir`)}
       ${row('pays', 'Hesaplar', activePayments().length)}
       ${row('persons', 'Kişiler', activePersons().length || 'Yok')}
+      ${recurList().length ? row('recur', 'Tekrarlayanlar', recurList().length) : ''}
       ${row('data', 'Veri', `Son Yedek: ${last}`)}
     </div>
 
@@ -1003,7 +1016,7 @@ function buildWorkbook(list) {
       p.amount, t.type === 'transfer' ? 0 : t.type === 'gider' ? -p.amount : p.amount,
       payById(t.paymentId)?.name || '', payById(t.toId)?.name || '',
       p.categoryId ? rootOf(p.categoryId)?.name || '' : '', p.categoryId ? catPath(p.categoryId) : '',
-      (p.personIds || []).map(id => personById(id)?.name || '?').join(', '), t.note || '', t.bankNote || '', statusOf(t),
+      (p.personIds || []).map(id => personById(id)?.name || '?').join(', '), t.note || '', t.bankNote || '', [statusOf(t), instLabel(t), t.recurId ? 'Her Ay' : ''].filter(Boolean).join(' · '),
       t.fromReceipt ? 'Evet' : '', ps.length > 1 ? `${i + 1}/${ps.length}` : '', t.amount]);
   })];
   XLSX.utils.book_append_sheet(wb, sheetFrom(rows, [11, 9, 9, 12, 13, 22, 22, 16, 30, 18, 30, 30, 20, 13, 7, 12], [3, 4, 15], [0]), 'İşlemler');
@@ -1179,6 +1192,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('change', (e) => {
   const el = e.target, d = S.draft;
   if (el.id === 'mKind') $('#mCardBox')?.toggleAttribute('hidden', el.value !== 'kart');
+  if (el.id === 'instN') { readDraftInputs(); d.instN = +el.value; render(); }
   if (el.id === 'cat') d.categoryIds = el.value ? [el.value] : [];
   if (el.classList.contains('splitcat')) d.splits[+el.dataset.i].categoryId = el.value;
   if (el.classList.contains('splitper')) d.splits[+el.dataset.i].personId = el.value;

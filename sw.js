@@ -1,8 +1,8 @@
 // Çevrimdışı çalışma: uygulama dosyaları telefonda önbelleğe alınır.
 // Fiş okuma dosyaları (vendor/tesseract) büyük olduğu için ilk kullanımda önbelleğe alınır.
 // Uygulama dosyaları önce ağdan alınır (yeni sürüm hemen gelir), ağ yoksa önbellekten.
-const CACHE = 'cuzdan-v28';
-const ASSETS = ['./', 'index.html', 'style.css', 'js/db.js', 'js/app.js', 'js/photos.js', 'js/receipt.js', 'js/import.js', 'js/budget.js', 'js/cards.js',
+const CACHE = 'cuzdan-v29';
+const ASSETS = ['./', 'index.html', 'style.css', 'js/db.js', 'js/app.js', 'js/photos.js', 'js/receipt.js', 'js/import.js', 'js/budget.js', 'js/cards.js', 'js/recur.js',
   'vendor/xlsx.full.min.js',
   'vendor/pdfjs/pdf.min.js', 'vendor/pdfjs/pdf.worker.min.js', 'manifest.json', 'icons/icon-180.png', 'icons/icon-512.png'];
 

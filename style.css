@@ -283,3 +283,14 @@ a { color: var(--accent); }
 .htot small { color: var(--muted); font-weight: 400; }
 .budgetempty { text-align: center; padding: 30px 0; }
 .totals.worth { margin-bottom: 10px; }
+
+/* ----- Tekrar (↻): Her Ay · Taksit ----- */
+.repeatbtn { position: absolute; right: 56px; top: 50%; transform: translateY(-50%); width: 40px; height: 46px; z-index: 1;
+  background: none; border: 0; border-radius: 12px; color: var(--muted); font-size: 24px; line-height: 1; padding: 0; }
+.repeatbtn.solo { right: 8px; }
+.repeatbtn.on { color: var(--accent); }
+.amountrow:has(.repeatbtn:not(.solo)) .amount { padding-right: 100px; }
+.repeatrow { margin-top: 10px; }
+.repeatrow .instline { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.repeatrow .instline .sel { width: 84px; flex: none; }
+.repeatrow .small { font-size: 13px; margin: 6px 0 0; }
