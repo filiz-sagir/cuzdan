@@ -1192,6 +1192,8 @@ document.addEventListener('click', (e) => {
 document.addEventListener('change', (e) => {
   const el = e.target, d = S.draft;
   if (el.id === 'mKind') $('#mCardBox')?.toggleAttribute('hidden', el.value !== 'kart');
+  // Tarih değişince "her ayın X. günü" yazısı seçilen tarihe göre güncellenir
+  if (el.id === 'date' && d) { d.date = el.value; const r = $('#recurDay'); if (r) r.textContent = recurDayText(el.value); }
   if (el.id === 'instN') { readDraftInputs(); d.instN = +el.value; render(); }
   if (el.id === 'cat') d.categoryIds = el.value ? [el.value] : [];
   if (el.classList.contains('splitcat')) d.splits[+el.dataset.i].categoryId = el.value;

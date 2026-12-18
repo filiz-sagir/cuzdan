@@ -23,6 +23,7 @@ function addMonths(iso, n, day = +iso.slice(8, 10)) {
 const fmtDM = (iso) => iso.split('-').reverse().slice(0, 2).join('.');
 const instLabel = (t) => t.inst ? `Taksit ${t.inst.no}/${t.inst.of}` : '';
 
+const recurDayText = (iso) => `Her ay ${+(iso || todayISO()).slice(8, 10)}. gün sorulur.`;
 // Ekle formunda ↻ ile açılan satır
 function canInstall(d) { return d.type === 'gider' && !d.refund && !d.splits && payById(d.paymentId)?.kind === 'kart'; }
 function repeatRow(d) {
@@ -36,7 +37,7 @@ function repeatRow(d) {
     ${d.repeat === 'taksit' ? `<div class="instline">
       <select id="instN" class="sel">${Array.from({ length: 35 }, (_, i) => i + 2).map(k => `<option ${k === n ? 'selected' : ''}>${k}</option>`).join('')}</select>
       <span class="muted">Taksit${total ? ` · Aylık ${money(Math.round(total / n * 100) / 100)}` : ''}</span></div>` : ''}
-    ${d.repeat === 'ay' ? `<p class="muted small">Her ay ${+d.date.slice(8, 10)}. gün sorulur.</p>` : ''}
+    ${d.repeat === 'ay' ? `<p id="recurDay" class="muted small">${recurDayText(d.date)}</p>` : ''}
   </div>`;
 }
 
