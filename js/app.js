@@ -667,7 +667,7 @@ function listBody() {
 function viewList() {
   const pills = filterPills();
   return `<section>
-    ${S.filter.allMonths ? `<div class="monthnav"><span></span><strong>Tüm aylar</strong><span></span></div>` : monthNav()}
+    ${S.filter.allMonths ? `<div class="monthnav"><span></span><strong>Tüm Aylar</strong><span></span></div>` : monthNav()}
     <div class="searchrow">
       <input id="fq" type="search" placeholder="Ara" value="${esc(S.filter.q)}" autocomplete="off">
       <button class="ghost" data-act="filterOpen">Filtre${pills.length ? ` <span class="cnt">${pills.length}</span>` : ''}</button>
