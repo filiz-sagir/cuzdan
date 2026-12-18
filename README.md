@@ -124,4 +124,4 @@ Ekle ekranında tutarın yanındaki **↻** ile açılır; dokunulmazsa form de�
 - **Her Ay**: kayıt bir kez girilir; sonraki aylarda kendiliğinden kayıt açılmaz, günü gelince Ekle ekranının üstünde sorulur (Kaydet, ya da dokunup tutarı değiştir / Bu Ay Atla). Ayarlar › Tekrarlayanlar'dan düzenlenir veya bitirilir (bu satır yalnızca tekrarlayan kayıt varsa görünür).
 - Hesap bakiyeleri bugüne kadarki kayıtlarla hesaplanır.
 
-Geri dönüş noktası: bu özellikten önceki sürüm `oncesi-tekrar-taksit` etiketinde.
+Geri dönüş noktası: bu özellikten önceki sürüm `f4326d7` kaydı.
