@@ -1,7 +1,7 @@
 // =====================================================================
 //  app.js — Uygulamanın tamamı
 //  Bölümler:
-//   1) Yardımcılar          5) Ekranlar: Kayıtlar (+ filtreler)
+//   1) Yardımcılar          5) Ekranlar: Hareketler (+ filtreler)
 //   2) Varsayılan veriler   6) Ekranlar: Rapor (+ hesap bakiyeleri)
 //   3) Durum ve kategori    7) Ekranlar: Ayarlar (kategori, hesap, kişi, veri)
 //   4) Ekranlar: Ekle       8) Excel / yedek dışa aktarma
@@ -122,6 +122,12 @@ const partShares = (fn) => (t) => parts(t).map(p => [fn(p.categoryId), p.amount]
 const rootName = (id) => id ? rootOf(id)?.name || '?' : 'Kategorisiz';
 const pathName = (id) => id ? catPath(id) : 'Kategorisiz';
 // Kişi özetinde her kalemin tutarı, o kalemin kişileri arasında EŞİT bölünür. Kişi yoksa "Ortak".
+function personIdShares(t) { // kişi kimliğiyle; kişisiz kalem 'none' (Ortak)
+  return parts(t).flatMap(p => {
+    const ids = p.personIds || [];
+    return ids.length ? ids.map(id => [id, p.amount / ids.length]) : [['none', p.amount]];
+  });
+}
 function personShares(t) {
   return parts(t).flatMap(p => {
     const ids = p.personIds || [];
@@ -607,11 +613,11 @@ const STATUSES = ['Elle Girildi', 'Ekstre İle Doğrulandı', 'Ekstreden Eklendi
 
 function filterPills() {
   const f = S.filter, out = [];
-  if (f.allMonths) out.push(['allMonths', 'Tüm aylar']);
+  if (f.allMonths) out.push(['allMonths', 'Tüm Aylar']);
   if (f.type) out.push(['type', TYPE_LABEL[f.type]]);
   if (f.accountId) out.push(['accountId', payById(f.accountId)?.name || '?']);
   if (f.categoryId) out.push(['categoryId', f.categoryId === 'none' ? 'Kategorisiz' : catPath(f.categoryId)]);
-  if (f.personId) out.push(['personId', f.personId === 'none' ? 'Kişi seçilmemiş' : personById(f.personId)?.name || '?']);
+  if (f.personId) out.push(['personId', f.personId === 'none' ? 'Ortak' : personById(f.personId)?.name || '?']);
   if (f.status) out.push(['status', f.status]);
   return out;
 }
@@ -690,10 +696,10 @@ function splitSum(list, sharesFn) {
 }
 // Grup başlığı ve sağında toplamı
 const sumHead = (title, rows) => `<h3 class="hrow">${title}<b class="htot">${money(rows.reduce((a, r) => a + r[1], 0))}</b></h3>`;
-function bars(rows, cls) {
+function bars(rows, cls, drill) {
   const max = Math.max(...rows.map(r => r[1]), 1);
-  return rows.map(([label, v]) => `
-    <div class="bar"><div class="barlabel"><span>${esc(label)}</span><b>${money(v)}</b></div>
+  return rows.map(([label, v, key]) => `
+    <div class="bar ${drill ? 'tap' : ''}" ${drill ? `data-act="drill" data-f="${esc(JSON.stringify(drill(key)))}"` : ''}><div class="barlabel"><span>${esc(label)}</span><b>${money(v)}</b></div>
     <div class="bartrack"><div class="barfill ${cls}" style="width:${(v / max * 100).toFixed(1)}%"></div></div></div>`).join('');
 }
 
@@ -701,10 +707,14 @@ function viewReport() {
   const list = txOfMonth(S.month);
   const gider = list.filter(t => t.type === 'gider');
   const tot = totals(list);
-  const byCat = splitSum(gider, partShares(rootName));
-  const byPay = groupSum(gider, t => payById(t.paymentId)?.name || '?');
-  const byPerson = splitSum(gider, personShares);
-  const byPersonIn = splitSum(list.filter(t => t.type === 'gelir'), personShares);
+  // Gruplar kimlikle toplanır, adla gösterilir: çubuğa dokununca o seçimle filtreli hareketler açılır
+  const named = (rows, nameFn) => rows.map(([id, v]) => [nameFn(id), v, id]);
+  const catName = (id) => id === 'none' ? 'Kategorisiz' : catById(id)?.name || '?';
+  const perName = (id) => id === 'none' ? 'Ortak' : personById(id)?.name || '?';
+  const byCat = named(splitSum(gider, partShares(id => id ? rootOf(id)?.id || id : 'none')), catName);
+  const byPay = named(groupSum(gider, t => t.paymentId), id => payById(id)?.name || '?');
+  const byPerson = named(splitSum(gider, personIdShares), perName);
+  const byPersonIn = named(splitSum(list.filter(t => t.type === 'gelir'), personIdShares), perName);
 
   // Son 6 ay gelir/gider
   const months = Array.from({ length: 6 }, (_, i) => shiftMonth(S.month, i - 5));
@@ -726,12 +736,12 @@ function viewReport() {
     ${worthHtml()}
     <div class="tree">${activePayments().filter(p => p.kind !== 'dis').map(p => `<div class="treeitem"><span>${esc(p.name)}<br><small class="muted">${KIND_LABEL[p.kind]}${p.noNet ? ' · Varlığa Dahil Değil' : ''}</small>${dueLine(p) ? '<br>' + dueLine(p) : ''}</span>${balanceHtml(p)}</div>`).join('')}</div>
     ${sumHead('Kategoriye Göre Gider', byCat)}
-    ${byCat.length ? bars(byCat, 'gider') : '<p class="empty">Gider yok.</p>'}
-    ${byPersonIn.length > 1 || byPersonIn.some(([k]) => k !== 'Ortak') ? `${sumHead('Kişiye Göre Gelir', byPersonIn)}${bars(byPersonIn, 'gelir')}` : ''}
+    ${byCat.length ? bars(byCat, 'gider', id => ({ type: 'gider', categoryId: id })) : '<p class="empty">Gider yok.</p>'}
+    ${byPersonIn.length > 1 || byPersonIn.some(r => r[2] !== 'none') ? `${sumHead('Kişiye Göre Gelir', byPersonIn)}${bars(byPersonIn, 'gelir', id => ({ type: 'gelir', personId: id }))}` : ''}
     ${sumHead('Kişiye Göre Gider', byPerson)}
-    ${byPerson.length ? bars(byPerson, 'person') : '<p class="empty">Gider yok.</p>'}
+    ${byPerson.length ? bars(byPerson, 'person', id => ({ type: 'gider', personId: id })) : '<p class="empty">Gider yok.</p>'}
     ${sumHead('Ödeme Türüne Göre Gider', byPay)}
-    ${byPay.length ? bars(byPay, 'pay') : '<p class="empty">Gider yok.</p>'}
+    ${byPay.length ? bars(byPay, 'pay', id => ({ type: 'gider', accountId: id })) : '<p class="empty">Gider yok.</p>'}
     <h3>Son 6 Ay <small><i class="dot gelir"></i>Gelir <i class="dot gider"></i>Gider</small></h3>
     <div class="trend">${trend}</div>
     <button class="primary" data-act="exportMonth">Bu Ayı Excel'e Aktar</button>
@@ -1130,6 +1140,11 @@ const actions = {
   pay: (el) => { readDraftInputs(); S.draft.paymentId = el.dataset.id; if (S.draft.toId === el.dataset.id) S.draft.toId = null; render(); },
   payTo: (el) => { readDraftInputs(); S.draft.toId = el.dataset.id; render(); },
   filterOpen: () => filterForm(),
+  // Rapordaki çubuğa dokununca: bu ayın hareketleri o seçimle filtreli açılır
+  drill: (el) => {
+    S.filter = { q: '', type: '', accountId: '', categoryId: '', personId: '', status: '', allMonths: false, ...JSON.parse(el.dataset.f) };
+    go('list');
+  },
   filterApply: () => {
     Object.assign(S.filter, { type: $('#fType').value, accountId: $('#fAcc').value, categoryId: $('#fCat').value,
       personId: $('#fPerson').value, status: $('#fStatus').value, allMonths: $('#fAll').checked });

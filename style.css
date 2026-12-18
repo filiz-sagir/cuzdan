@@ -303,3 +303,5 @@ a { color: var(--accent); }
 .treeitem.tap { cursor: pointer; gap: 10px; }
 .treeitem.tap b { flex: none; white-space: nowrap; }
 .treeitem b.transfer { color: var(--transfer); }
+.bar.tap { cursor: pointer; }
+.bar.tap:active { opacity: .6; }

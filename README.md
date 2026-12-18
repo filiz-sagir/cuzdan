@@ -52,7 +52,7 @@ Sık yapılacak değişiklikler:
   (Excel'de "Ek Kategori" sütunlarında diğerleri görünür).
 
 ## Ekstre yükleme
-Kayıtlar veya Ayarlar › "Kredi kartı ekstresi yükle". PDF telefonda okunur, hiçbir yere gönderilmez.
+Hareketler veya Ayarlar › "Kredi kartı ekstresi yükle". PDF telefonda okunur, hiçbir yere gönderilmez.
 - Tanınan bankalar: **Enpara** ve **Kuveyt Türk** kredi kartı ekstreleri. Dövizli işlemlerde yabancı tutar açıklamanın sonuna eklenir (ör. "· 199.00 Danish Krone").
 - Eşleşen kaydın "Ekstre açıklaması" bankanın yazdığı metinle güncellenir (fişten gelen firma adının yerine).
 - **Eşleşme:** aynı ödeme türü + aynı tutar + tarih farkı en fazla 3 gün (`MATCH_DAYS`).
@@ -73,7 +73,7 @@ Kayıtlar veya Ayarlar › "Kredi kartı ekstresi yükle". PDF telefonda okunur,
 
 ## Excel çıktısı
 Sayfalar: İşlemler · Aylık Özet · Kategori Özeti · Alt Kategori Özeti · Kişi Özeti · Ödeme Türü Özeti · Hesaplar.
-Kayıtlar ekranındaki filtreli liste de ayrıca Excel'e gönderilebilir.
+Hareketler ekranındaki filtreli liste de ayrıca Excel'e gönderilebilir.
 iPhone'da paylaşım menüsü açılır: AirDrop, Mail, WhatsApp, "Dosyalar'a Kaydet"…
 
 ## Yedek
@@ -126,3 +126,6 @@ Ekle ekranında tutarın yanındaki **↻** ile açılır (Tek Sefer · Tekrarla
 - Hesap bakiyeleri bugüne kadarki kayıtlarla hesaplanır.
 
 Geri dönüş noktası: bu özellikten önceki sürüm `f4326d7` kaydı.
+
+## Rapor
+Rapor'daki çubuklara (kategori, kişi, ödeme türü) dokununca o ayın hareketleri o seçimle filtreli açılır.
