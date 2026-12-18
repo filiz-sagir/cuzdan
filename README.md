@@ -122,7 +122,7 @@ Rapor › Hesaplar'ın üstünde Varlık / Borç / Net Varlık görünür (günc
 Ekle ekranında tutarın yanındaki **↻** ile açılır (Tek Sefer · Tekrarla · Taksit); dokunulmazsa form değişmez.
 - **Taksit** (sadece kredi kartı gideri): toplam tutar ve taksit sayısı girilir, her ay için ayrı kayıt açılır ("Taksit 2/6"). Kuruş farkı ilk taksite eklenir. İleri tarihli taksitler bakiyeye günü gelince yansır. Ekstre yüklenince bankanın taksit satırı, taksit numarasına göre bu kayıtla eşleşir. Silerken "Sadece Bu Taksit" ya da "Tüm Taksitler" seçilir.
 - **Tekrarla** (Her Hafta / Her Ay / Her Yıl): kayıt bir kez girilir; sonraki tarih kaydın tarihinden hesaplanır (hafta: 7 gün sonra, ay: ayın aynı günü, yıl: aynı gün ve ay). Kendiliğinden kayıt açılmaz; günü gelince Ekle ekranının üstünde sorulur (Kaydet, ya da dokunup tutarı değiştir / Bu Sefer Atla). Gecikenler sırayla sorulur.
-- **Ayarlar › Tekrarlayanlar** (yalnızca tekrarlayan kayıt varsa görünür): periyot, sonraki tarih, tutar, hesap, kategori ve not değiştirilir ya da tekrar bitirilir. Değişiklik sonraki kayıtlara uygulanır, girilmiş kayıtlar değişmez. Kaydın güncelleme ekranındaki "↻ …" satırı da bu pencereyi açar.
+- **Ayarlar › Tekrarlayanlar** (yalnızca tekrarlayan kayıt varsa görünür): Gider / Gelir / Transfer ayrı bölümlerde, en yakın tarihli üstte; başlıkta aylık karşılık toplamı (haftalık ×52/12, yıllık /12). Satıra dokununca periyot, sonraki tarih, tutar, hesap, kategori ve not değiştirilir ya da tekrar bitirilir. Değişiklik sonraki kayıtlara uygulanır, girilmiş kayıtlar değişmez. Kaydın güncelleme ekranındaki "↻ …" satırı da bu pencereyi açar.
 - Hesap bakiyeleri bugüne kadarki kayıtlarla hesaplanır.
 
 Geri dönüş noktası: bu özellikten önceki sürüm `f4326d7` kaydı.

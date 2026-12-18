@@ -300,3 +300,6 @@ a { color: var(--accent); }
 .infoline.link { color: var(--accent); }
 .infoline i { font-style: normal; }
 .repeatrow .instline #period { width: 140px; }
+.treeitem.tap { cursor: pointer; gap: 10px; }
+.treeitem.tap b { flex: none; white-space: nowrap; }
+.treeitem b.transfer { color: var(--transfer); }

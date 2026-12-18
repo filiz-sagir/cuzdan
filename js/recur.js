@@ -130,15 +130,24 @@ async function recurCommit(r, amount = r.tpl.amount, date = r.next) {
 const near2 = (a, b) => Math.abs(a - b) < 0.005;
 const recurById = (id) => recurList().find(r => r.id === id);
 
-// Ayarlar › Tekrarlayanlar
+// Ayarlar › Tekrarlayanlar: Gider / Gelir / Transfer ayrı, her bölümde en yakın tarihli üstte.
+// Başlıktaki toplam aylık karşılıktır (hafta ×52/12, yıl /12).
+const MONTHLY = { hafta: 52 / 12, ay: 1, yil: 1 / 12 };
 function recurPage(back) {
-  const items = recurList().map(r => `
-    <div class="treeitem">
-      <span>${esc(recurTitle(r))}<br><small class="muted">${periodLabel(r)} · ${money(Math.abs(r.tpl.amount))} · Sonraki ${fmtDM(r.next)}</small></span>
-      <span class="treebtns"><button data-act="recurEdit" data-id="${r.id}">✎</button></span>
-    </div>`).join('');
+  const groups = [['gider', 'Gider'], ['gelir', 'Gelir'], ['transfer', 'Transfer']].map(([type, title]) => {
+    const list = recurList().filter(r => r.tpl.type === type)
+      .sort((a, b) => a.next.localeCompare(b.next) || recurTitle(a).localeCompare(recurTitle(b), 'tr'));
+    if (!list.length) return '';
+    const monthly = list.reduce((s, r) => s + Math.abs(r.tpl.amount) * MONTHLY[periodOf(r)], 0);
+    return `<h3 class="hrow">${title}<b class="htot"><small class="muted">Aylık</small> ${money(monthly)}</b></h3>
+      <div class="tree">${list.map(r => `
+        <div class="treeitem tap" data-act="recurEdit" data-id="${r.id}">
+          <span>${esc(recurTitle(r))}<br><small class="muted">${periodLabel(r)} · Sonraki ${fmtDM(r.next)}</small></span>
+          <b class="${type}">${money(Math.abs(r.tpl.amount))}</b>
+        </div>`).join('')}</div>`;
+  }).join('');
   return `<section>${back('Tekrarlayanlar')}
-    <div class="tree">${items || '<p class="empty">Tekrarlayan kayıt yok.</p>'}</div></section>`;
+    ${groups || '<p class="empty">Tekrarlayan kayıt yok.</p>'}</section>`;
 }
 
 Object.assign(actions, {
