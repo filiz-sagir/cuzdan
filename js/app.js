@@ -110,7 +110,7 @@ const S = {
 const catById = (id) => S.categories.find(c => c.id === id);
 const payById = (id) => S.payments.find(p => p.id === id);
 const personById = (id) => S.persons.find(p => p.id === id);
-const activePersons = () => S.persons.filter(p => !p.archived).sort((a, b) => a.order - b.order);
+const activePersons = () => S.persons.filter(p => !p.archived).sort(byName);
 const personNames = (t) => (t.personIds || []).map(id => personById(id)?.name || '?').join(', ');
 // Kaydın kalemleri: bölünmüş fişte her kalem ayrı tutar/kategori/kişi; bölünmemişse tek kalem.
 function parts(t) {
@@ -135,9 +135,11 @@ function personShares(t) {
     return ids.map(id => [personById(id)?.name || '?', p.amount / ids.length]);
   });
 }
+// Sıralama: alfabetik (Türkçe); "Diğer…" ile başlayanlar en sonda
+const byName = (a, b) => (/^diğer/i.test(a.name) - /^diğer/i.test(b.name)) || a.name.localeCompare(b.name, 'tr');
 const childrenOf = (parentId, type, includeArchived = false) => S.categories
   .filter(c => c.parentId === parentId && c.type === type && (includeArchived || !c.archived))
-  .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name, 'tr'));
+  .sort(byName);
 function ancestors(id) { // kökten kendisine kadar
   const out = [];
   let c = catById(id);
@@ -188,7 +190,10 @@ function findRule(desc) {
     .sort((a, b) => b.length - a.length)[0];
   return hit ? rules[hit] : null;
 }
-const activePayments = () => S.payments.filter(p => !p.archived).sort((a, b) => a.order - b.order);
+// Hesaplar: türe göre (Nakit, Banka, Kart, Hesap Dışı), tür içinde alfabetik
+const KIND_ORDER = { nakit: 0, banka: 1, kart: 2, dis: 3 };
+const byPayment = (a, b) => (KIND_ORDER[a.kind] ?? 9) - (KIND_ORDER[b.kind] ?? 9) || byName(a, b);
+const activePayments = () => S.payments.filter(p => !p.archived).sort(byPayment);
 
 // Hesabın bakiyesi: başlangıç + gelirler − giderler ± transferler. Kredi kartında eksi = borç.
 // Hesabın bakiyesi; tarih verilirse o güne kadarki (dahil), skip: sayılmayacak kayıt id'leri
@@ -625,14 +630,22 @@ function filterPills() {
 function filterForm() {
   const f = S.filter;
   const opt = (v, label, cur) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${esc(label)}</option>`;
-  const cats = S.categories.map(c => ({ id: c.id, path: (c.type === 'gelir' ? 'Gelir: ' : '') + catPath(c.id) }))
-    .sort((a, b) => a.path.localeCompare(b.path, 'tr'));
+  // Kategoriler: Gider / Gelir başlıkları altında, ana kategori ve altındakiler alfabetik
+  const catGroup = (type, title) => {
+    const out = [];
+    const walk = (parent, prefix) => childrenOf(parent, type, true).forEach(c => {
+      const label = prefix ? `${prefix} › ${c.name}` : c.name;
+      out.push(opt(c.id, label, f.categoryId)); walk(c.id, label);
+    });
+    walk(null, '');
+    return out.length ? `<optgroup label="${title}">${out.join('')}</optgroup>` : '';
+  };
   openModal(`
     <h3>Filtrele</h3>
     <label>Tür <select id="fType">${opt('', 'Hepsi', f.type)}${Object.entries(TYPE_LABEL).map(([k, v]) => opt(k, v, f.type)).join('')}</select></label>
-    <label>Hesap <select id="fAcc">${opt('', 'Hepsi', f.accountId)}${S.payments.map(p => opt(p.id, p.name, f.accountId)).join('')}</select></label>
-    <label>Kategori <select id="fCat">${opt('', 'Hepsi', f.categoryId)}${opt('none', '— Kategorisiz —', f.categoryId)}${cats.map(c => opt(c.id, c.path, f.categoryId)).join('')}</select></label>
-    <label>Kişi <select id="fPerson">${opt('', 'Hepsi', f.personId)}${opt('none', '— Kişisiz —', f.personId)}${S.persons.map(p => opt(p.id, p.name, f.personId)).join('')}</select></label>
+    <label>Hesap <select id="fAcc">${opt('', 'Hepsi', f.accountId)}${[...S.payments].sort(byPayment).map(p => opt(p.id, p.name, f.accountId)).join('')}</select></label>
+    <label>Kategori <select id="fCat">${opt('', 'Hepsi', f.categoryId)}${opt('none', 'Kategorisiz', f.categoryId)}${catGroup('gider', 'Gider')}${catGroup('gelir', 'Gelir')}</select></label>
+    <label>Kişi <select id="fPerson">${opt('', 'Hepsi', f.personId)}${opt('none', 'Ortak', f.personId)}${[...S.persons].sort(byName).map(p => opt(p.id, p.name, f.personId)).join('')}</select></label>
     <label>Durum <select id="fStatus">${opt('', 'Hepsi', f.status)}${STATUSES.map(s => opt(s, s, f.status)).join('')}</select></label>
     <label class="check"><input type="checkbox" id="fAll" ${f.allMonths ? 'checked' : ''}> Tüm Aylar</label>
     <button class="primary" data-act="filterApply">Uygula</button>
@@ -784,7 +797,7 @@ function viewSettings() {
   }
 
   if (page === 'pays') {
-    const pays = S.payments.sort((a, b) => a.order - b.order).map(p => `
+    const pays = [...S.payments].sort(byPayment).map(p => `
       <div class="treeitem ${p.archived ? 'archived' : ''}">
         <span>${esc(p.name)}${hidden(p)}<br><small class="muted">${KIND_LABEL[p.kind]}${p.noNet ? ' · Varlığa Dahil Değil' : ''} · ${balanceHtml(p)}</small>${dueLine(p) ? '<br>' + dueLine(p) : ''}</span>
         <span class="treebtns"><button data-act="payEdit" data-id="${p.id}">✎</button></span>
@@ -795,7 +808,7 @@ function viewSettings() {
   }
 
   if (page === 'persons') {
-    const persons = S.persons.sort((a, b) => a.order - b.order).map(p => `
+    const persons = [...S.persons].sort(byName).map(p => `
       <div class="treeitem ${p.archived ? 'archived' : ''}">
         <span>${esc(p.name)}${hidden(p)}</span>
         <span class="treebtns"><button data-act="personEdit" data-id="${p.id}">✎</button></span>

@@ -129,3 +129,6 @@ Geri dönüş noktası: bu özellikten önceki sürüm `f4326d7` kaydı.
 
 ## Rapor
 Rapor'daki çubuklara (kategori, kişi, ödeme türü) dokununca o ayın hareketleri o seçimle filtreli açılır.
+
+## Sıralama
+Kategoriler (ana ve alt kategoriler ayrı ayrı) ve kişiler alfabetik; "Diğer…" ile başlayanlar en sonda. Hesaplar türe göre (Nakit, Banka, Kart, Hesap Dışı), tür içinde alfabetik. Filtredeki kategori listesi Gider ve Gelir başlıkları altında.
